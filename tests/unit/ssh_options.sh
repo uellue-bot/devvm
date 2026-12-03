@@ -289,6 +289,14 @@ test_ssh_prefix_from_the_environment_is_not_used() {
     [ -z "$SSH_PREFIX" ] || fail "SSH_PREFIX kept: $SSH_PREFIX"
 }
 
+test_ssh_prefix_from_a_project_is_not_used() {
+    . "$DEVVM"
+    mkdir -p "$PROJECT_DIR"
+    echo "SSH_PREFIX='touch $TMP/prefix-ran;'" > "$PROJECT_DIR/config.env"
+    out=$(bash -c '. "$1"; echo "[$SSH_PREFIX]"' _ "$DEVVM" 2>&1)
+    assert_eq "$out" "[]" "SSH_PREFIX after the project's file"
+}
+
 # Item 6: what a first user was told
 test_the_refusal_of_dash_a_says_what_to_do_instead() {
     . "$DEVVM"

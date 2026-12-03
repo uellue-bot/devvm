@@ -11,8 +11,6 @@ set -euo pipefail
 # Resolved, so that a symlink on PATH (e.g. ~/.local/bin/devvm) finds the tool's files
 HERE=$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")
 PROG=$(basename "$0")
-# Runs in front of ssh in vm_ssh (e.g. "timeout 30"); set by the code, never taken from the environment
-SSH_PREFIX=
 
 # Under sudo only libvirt needs root; files, downloads and SSH belong to the invoking user
 if [ -n "${SUDO_USER:-}" ] && [ "$SUDO_USER" != root ]; then
@@ -249,6 +247,9 @@ if [ -n "$PROJECT_DIR" ] && [ -f "$PROJECT_DIR/config.env" ]; then
 fi
 eval "$site_limits"
 eval "$saved_env"
+# Runs in front of ssh in vm_ssh (e.g. "timeout 30"); set by the code per call, never
+# taken from the environment or the project's file
+SSH_PREFIX=
 # ssh -A is allowed by site.env alone: not by a project's file, not by the environment.
 # Read from the file itself, in a subshell that starts without the variable, so that no
 # variable of the project's file or the environment can stand in for it.
