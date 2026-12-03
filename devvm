@@ -1941,7 +1941,9 @@ cp_out() {   # PATH (in the VM) DEST
     # The checks below need every entry: a folder that its owner cannot read (mode 000)
     # would hide what is in it, so find's failure is a stop too
     if ! find "$CP_STAGE" ! -type f ! -type d ! -type l -printf '%P\0' > "$CP_TMP/odd" 2> "$CP_TMP/find" ||
-            ! find "$CP_STAGE/$entry" -printf '%y %P\0' > "$CP_TMP/places" 2>> "$CP_TMP/find"; then
+            ! find "$CP_STAGE/$entry" -printf '%y %P\0' > "$CP_TMP/places" 2>> "$CP_TMP/find" ||
+            ! find "$CP_STAGE" ! -type l \( -type d ! -perm -u=rx -o ! -type d ! -perm -u=r \) \
+                -printf '%P\0' > "$CP_TMP/unreadable" 2>> "$CP_TMP/find"; then
         echo "$PROG cp: what $DEVVM_VM_NAME sent cannot be read through; nothing was written. find said:" >&2
         cp_print_vm_text "$CP_TMP/find"
         exit 1
@@ -1952,6 +1954,14 @@ cp_out() {   # PATH (in the VM) DEST
     if [ -n "$odd" ]; then
         [ "$contents" != 1 ] || odd=$src/${odd#c/}
         echo "$PROG cp: stopped: $(fit "$(vm_text "$odd")") from $DEVVM_VM_NAME is no file, folder or link; nothing was written." >&2
+        exit 1
+    fi
+    # A folder its owner cannot search (e.g. 600) or a file they cannot read: find lists
+    # it, but cp would fail in the middle of the merge
+    odd=$(head -z -n 1 "$CP_TMP/unreadable" | tr -d '\0')
+    if [ -n "$odd" ]; then
+        [ "$contents" != 1 ] || odd=$src/${odd#c/}
+        echo "$PROG cp: stopped: $(fit "$(vm_text "$odd")") from $DEVVM_VM_NAME cannot be read (its mode lacks r, or x for a folder); nothing was written." >&2
         exit 1
     fi
     # Links that lead out of the folder the copy goes into, as docker cp refuses them
@@ -1972,17 +1982,28 @@ cp_out() {   # PATH (in the VM) DEST
     # link there stops the copy [d5, decision 4a]. Folders come before what is in them,
     # so a link at any depth is met before anything below it. A link from the VM
     # replaces a link of the same name (cp --remove-destination) and is not followed.
-    local line type t existing=()
+    local line type t clash existing=()
     while IFS= read -r -d '' line; do
         type=${line%% *} rel=${line#* }
         t=$target${rel:+/$rel}
-        [ "$type" != l ] || continue
-        if [ -L "$t" ]; then
+        clash=''
+        if [ "$type" = l ]; then
+            # replaced, unless a folder lies there (cp cannot put a link in its place)
+            [ -L "$t" ] || [ ! -d "$t" ] || clash="a folder, where the copy has a link"
+        elif [ -L "$t" ]; then
             echo "$PROG cp: stopped: $target$(fit "$(vm_text "${rel:+/$rel}")") is a link in the destination, where the copy would write; nothing was written." >&2
             echo "Remove the link, or copy to another place." >&2
             exit 1
+        elif [ "$type" = d ]; then
+            if [ -d "$t" ]; then existing+=("$rel"); elif [ -e "$t" ]; then clash="a file, where the copy has a folder"; fi
+        elif [ -d "$t" ]; then
+            clash="a folder, where the copy has a file"
         fi
-        [ "$type" != d ] || [ ! -d "$t" ] || existing+=("$rel")
+        # cp -a would write part and then refuse (review of 2026-12-03)
+        if [ -n "$clash" ]; then
+            echo "$PROG cp: stopped: $target$(fit "$(vm_text "${rel:+/$rel}")") is $clash; nothing was written." >&2
+            exit 1
+        fi
     done < "$CP_TMP/places"
     # A folder that exists keeps its mode: cp -a would give it the VM's (review of
     # 2026-12-03: ./x at 700 became 775)

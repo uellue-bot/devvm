@@ -462,6 +462,48 @@ test_out_a_folder_that_cannot_be_read_through() {
     no_stage_left
 }
 
+# A folder against a file, or a file or link against a folder: cp -a would write part
+# and then refuse, so cp stops before
+test_out_a_file_against_a_folder_writes_nothing() {
+    . "$DEVVM"; stub_vm
+    mkdir -p "$TMP/vm/out/a" x/b x/l; echo f > "$TMP/vm/out/a/f"
+    echo b > "$TMP/vm/out/b"; echo z > "$TMP/vm/out/z"
+    echo mine > x/a
+    assert_fails cmd_cp :out/. ./x
+    assert_contains "$(cat "$TMP/out")" "./x/a is a file, where the copy has a folder"
+    [ ! -e x/z ] || fail "x/z written"
+    rm x/a
+    assert_fails cmd_cp :out/. ./x
+    assert_contains "$(cat "$TMP/out")" "./x/b is a folder, where the copy has a file"
+    [ ! -e x/z ] || fail "x/z written"
+    rm -r "$TMP/vm/out/b" x/b; ln -s z "$TMP/vm/out/l"
+    assert_fails cmd_cp :out/. ./x
+    assert_contains "$(cat "$TMP/out")" "./x/l is a folder, where the copy has a link"
+    [ ! -e x/z ] || fail "x/z written"
+    no_stage_left
+}
+
+# A folder that its owner may read but not search (600): find lists it, cp fails in it
+test_out_a_folder_that_cannot_be_searched() {
+    . "$DEVVM"; stub_vm
+    mkdir -p "$TMP/vm/out/a"; echo g > "$TMP/vm/out/a/g"; echo z > "$TMP/vm/out/z"
+    tar -C "$TMP/vm" -cf "$TMP/answer.tar" --no-recursion out out/z
+    tar -C "$TMP/vm" -rf "$TMP/answer.tar" --no-recursion --mode=600 out/a
+    tar -C "$TMP/vm" -rf "$TMP/answer.tar" out/a/g
+    ANSWER=$TMP/answer.tar
+    assert_fails cmd_cp :out ./x
+    assert_contains "$(cat "$TMP/out")" "out/a"
+    assert_contains "$(cat "$TMP/out")" "nothing was written"
+    [ ! -e x ] || fail "./x exists"
+    # The same folder empty: find has nothing to fail on
+    tar -C "$TMP/vm" -cf "$TMP/answer.tar" --no-recursion out out/z
+    tar -C "$TMP/vm" -rf "$TMP/answer.tar" --no-recursion --mode=600 out/a
+    assert_fails cmd_cp :out ./x
+    assert_contains "$(cat "$TMP/out")" "out/a from $DEVVM_VM_NAME cannot be read"
+    [ ! -e x ] || fail "./x exists"
+    no_stage_left
+}
+
 test_out_a_fifo_is_not_taken() {
     . "$DEVVM"; stub_vm
     mkdir -p "$TMP/vm/out/d"; echo a > "$TMP/vm/out/a"; mkfifo "$TMP/vm/out/d/pipe"

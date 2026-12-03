@@ -340,8 +340,9 @@ the copy into a new empty folder (`.devvm-cp.XXXXXX`, next to what it writes, re
 afterwards) as you, never as root, and checks it before anything is written to the
 destination. It stops, names the entry and writes nothing if the VM sent something other
 than what was asked for, if something in it is not a file, a folder or a link (a FIFO,
-a device), or if a place it would write to is a link that already lies in the
-destination: an earlier copy out of the VM can have left a link such as
+a device), if something in it cannot be read (its mode lacks `r`, or `x` for a folder),
+if a file meets a folder of the same name in the destination or the other way round, or
+if a place it would write to is a link that already lies in the destination: an earlier copy out of the VM can have left a link such as
 `./x/d -> ../elsewhere`, and the next `devvm cp :out/. ./x` would otherwise write
 through it. A link from the VM replaces a link of the same name and is not followed. A
 destination that is itself a link stops `cp` too, however it is typed (`x/d`, `x/d/`,

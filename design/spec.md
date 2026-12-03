@@ -321,7 +321,10 @@ rules of `docker cp` (F14) [OpenSpec change d5-copy of uellue-bot/werkstatt].
   anything is written to the destination, `cp` stops, names the entry and writes
   nothing, if: tar failed or warned (a leading `/` or a `..` in a member's name); the
   folder holds anything but the one entry asked for; an entry is not a regular file, a
-  folder or a link (a FIFO would make the next recursive read of its folder hang); DEST
+  folder or a link (a FIFO would make the next recursive read of its folder hang); an
+  entry cannot be read (a folder without `u+rx`, a file without `u+r`), or `find` fails
+  on it; a file, folder or link meets one of another kind in the destination (`cp -a`
+  wrote part and then refused, review of 2026-12-03); DEST
   as typed is itself a link, after every trailing `/` and `/.` is removed (an earlier
   copy can have left it there; the message names the folder it leads to; `x/d//` and
   `x/d/.` wrote through such a link before, review of 2026-12-03); or a place where a file or folder would be written is a link
