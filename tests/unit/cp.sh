@@ -311,6 +311,54 @@ test_out_a_link_as_a_link() {
     assert_eq "$(readlink lnk)" /etc/passwd
 }
 
+# As docker cp does (tried with Docker 26.1.5): a relative link whose target lies
+# outside the folder the copy is unpacked into is refused, nested or on top, both ways
+test_out_a_relative_link_that_leads_out_is_refused() {
+    . "$DEVVM"; stub_vm
+    mkdir -p "$TMP/vm/out" "$TMP/vm/f2" in
+    ln -s ../../outside "$TMP/vm/out/d"
+    ln -s ../x "$TMP/vm/f2/up1"
+    ln -s ../../outside "$TMP/vm/rel-top"
+    assert_fails cmd_cp :out ./x
+    assert_contains "$(cat "$TMP/out")" "out/d -> ../../outside"
+    assert_contains "$(cat "$TMP/out")" "leads out of the folder"
+    assert_fails cmd_cp :f2/. ./in
+    assert_contains "$(cat "$TMP/out")" "up1 -> ../x"
+    assert_fails cmd_cp :rel-top ./rel-top
+    assert_contains "$(cat "$TMP/out")" "rel-top -> ../../outside"
+    assert_eq "$(ls -A)" in "what is in the working folder"
+    assert_eq "$(ls -A in)" "" "what is in ./in"
+    no_stage_left
+}
+
+test_in_a_relative_link_that_leads_out_is_refused() {
+    . "$DEVVM"; stub_vm
+    mkdir site; ln -s ../../y site/up2
+    assert_fails cmd_cp ./site :site
+    assert_contains "$(cat "$TMP/out")" "site/up2 -> ../../y"
+    [ ! -e "$TMP/vm/site" ] || fail "written in the VM"
+    no_stage_left
+}
+
+# What is kept as a link whose target lies outside what was copied is named
+test_out_links_that_lead_out_of_the_copy_are_named() {
+    . "$DEVVM"; stub_vm
+    mkdir -p "$TMP/vm/f2" "$TMP/vm/f1"
+    ln -s ../x "$TMP/vm/f2/up1"
+    ln -s /etc/passwd "$TMP/vm/f1/abs"
+    ln -s /etc/passwd "$TMP/vm/report.md"
+    echo mine > report.md
+    out=$(cmd_cp :f2 ./f2 2>&1)
+    assert_contains "$out" "f2/up1 -> ../x"
+    out=$(cmd_cp :f1/. ./f1 2>&1)
+    assert_contains "$out" "abs -> /etc/passwd"
+    out=$(cmd_cp :report.md ./report.md 2>&1)
+    assert_contains "$out" "report.md -> /etc/passwd"
+    assert_eq "$(readlink report.md)" /etc/passwd
+    out=$(cmd_cp ./f1 :g1 2>&1)
+    assert_contains "$out" "f1/abs -> /etc/passwd"
+}
+
 test_out_a_read_only_folder() {
     . "$DEVVM"; stub_vm
     mkdir -p "$TMP/vm/ro/sub"; echo a > "$TMP/vm/ro/sub/a"; chmod 555 "$TMP/vm/ro/sub"

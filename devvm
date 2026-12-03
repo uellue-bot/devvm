@@ -1777,6 +1777,32 @@ cp_target() {   # DEST KIND CONTENTS NAME
     fi
 }
 
+# The links among what was unpacked into ROOT, the folder the copy goes into; COPY is the
+# copied entry in ROOT, "." for a folder's contents. As docker cp does, a relative link
+# whose target lies outside ROOT is refused (tried with Docker 26.1.5: "invalid
+# symlink"); an absolute one, or one that leads out of COPY, is kept. Prints a line
+# "refused: REL -> TARGET" or "kept: REL -> TARGET" for each; fails if one is refused.
+# Lexical, as docker's check is: the links are not followed. Also runs in the VM.
+cp_links() {   # ROOT COPY
+    local root copy rel t abs refused=0
+    root=$(realpath -m -s -- "$1")
+    copy=$(realpath -m -s -- "$1/$2")
+    while IFS= read -r -d '' rel; do
+        t=$(readlink -- "$root/$rel")
+        case $t in
+            /*) echo "kept: $rel -> $t" ;;
+            *)
+                abs=$(realpath -m -s -- "$root/$(dirname -- "$rel")/$t")
+                case $abs/ in
+                    "$copy"/*) ;;
+                    "$root"/*) echo "kept: $rel -> $t" ;;
+                    *) echo "refused: $rel -> $t"; refused=1 ;;
+                esac ;;
+        esac
+    done < <(find "$root" -type l -printf '%P\0')
+    [ "$refused" = 0 ]
+}
+
 # Runs in the VM, as the argument of bash -c: sends PATH, or the contents of the folder
 # PATH if CONTENTS is 1, as a tar stream. A relative PATH is relative to the home folder.
 CP_OUT_SCRIPT=$(cat <<'EOS'
@@ -1800,10 +1826,19 @@ target=$(cp_target "$dest" "$kind" "$contents" "$name")
 if [ -d "$dest" ]; then where=$dest; else where=$(dirname "$target"); fi
 stage=$(mktemp -d "$where/.devvm-cp.XXXXXX")
 trap 'chmod -R u+rwX -- "$stage"; rm -rf -- "${stage:?}"' EXIT
-entry=$name
-if [ "$contents" = 1 ]; then entry=c; mkdir "$stage/c"; fi
+entry=$name copy=$name
+if [ "$contents" = 1 ]; then entry=c copy=.; mkdir "$stage/c"; fi
 tar -x -C "$stage${contents:+/c}" --warning=no-timestamp
+if ! links=$(cp_links "$stage${contents:+/c}" "$copy"); then
+    echo "stopped: a relative link leads out of the folder the copy goes into, which docker cp refuses too; nothing was written:"
+    printf '%s\n' "$links" | sed -n 's/^refused: //p'
+    exit 1
+fi
 cp -a --remove-destination -T -- "$stage/$entry" "$target"
+if [ -n "$links" ]; then
+    echo "kept as links that lead out of what was copied:"
+    printf '%s\n' "$links" | sed 's/^kept: //'
+fi
 EOS
 )
 
@@ -1919,6 +1954,15 @@ cp_out() {   # PATH (in the VM) DEST
         echo "$PROG cp: stopped: $(fit "$(vm_text "$odd")") from $DEVVM_VM_NAME is no file, folder or link; nothing was written." >&2
         exit 1
     fi
+    # Links that lead out of the folder the copy goes into, as docker cp refuses them
+    local copy=$entry
+    [ "$contents" != 1 ] || copy=.
+    if ! cp_links "$CP_STAGE${contents:+/c}" "$copy" > "$CP_TMP/links"; then
+        echo "$PROG cp: stopped: a relative link from $DEVVM_VM_NAME leads out of the folder the copy goes into, which docker cp refuses too; nothing was written:" >&2
+        sed -n 's/^refused: //p' "$CP_TMP/links" > "$CP_TMP/refused"
+        cp_print_vm_text "$CP_TMP/refused"
+        exit 1
+    fi
     if [ -d "$CP_STAGE/$entry" ] && [ ! -L "$CP_STAGE/$entry" ]; then kind=d; else kind=f; fi
     target=$(cp_target "$dest" "$kind" "$contents" "$name" 2> "$CP_TMP/target") || {
         echo "$PROG cp: $(cat "$CP_TMP/target"); nothing was written." >&2
@@ -1950,6 +1994,11 @@ cp_out() {   # PATH (in the VM) DEST
         cp_print_vm_text "$CP_TMP/cp"
         exit 1
     fi
+    if [ -s "$CP_TMP/links" ]; then
+        echo "$PROG cp: kept as links that lead out of what was copied (not followed):" >&2
+        sed 's/^kept: //' "$CP_TMP/links" > "$CP_TMP/kept"
+        cp_print_vm_text "$CP_TMP/kept"
+    fi
 }
 
 cp_in() {   # SRC PATH (in the VM)
@@ -1968,7 +2017,7 @@ cp_in() {   # SRC PATH (in the VM)
         tar_args=(-C "$(dirname "$src")" -cf - -- "$name")
     fi
     if as_user tar "${tar_args[@]}" 2> "$CP_TMP/tar" |
-            vm_ssh "bash -c $(printf %q "$(declare -f cp_target); $CP_IN_SCRIPT") devvm-cp $(printf '%q ' "$dest" "$kind" "$contents" "$name")" > "$CP_TMP/vm" 2>&1; then
+            vm_ssh "bash -c $(printf %q "$(declare -f cp_target cp_links); $CP_IN_SCRIPT") devvm-cp $(printf '%q ' "$dest" "$kind" "$contents" "$name")" > "$CP_TMP/vm" 2>&1; then
         :
     else
         ps=("${PIPESTATUS[@]}")

@@ -327,7 +327,13 @@ What differs from `docker cp`:
 | copies out of the container belong to you, into it to root | out of the VM to you, into it to the VM user |
 | `-a`, `-L`, `-q`, `-` (a tar stream) | not offered; for a stream: `devvm ssh 'tar -C DIR -cf - .' > x.tar` |
 | a link in the destination: follows it if it is the destination itself, refuses to put a folder in its place, replaces it by a file | out of a VM: stops at each of them, see below |
-| refuses a relative link that points outside the folder it unpacks into | copies it as a link, and never follows it |
+
+Links whose target lies outside are treated as docker treats them, in both directions: a
+relative link that leads out of the folder the copy goes into (`../../elsewhere`, also
+as the copied entry itself) stops `cp`, which names it and writes nothing; an absolute
+link (`/etc/passwd`), and a relative one that leads out of the copied folder but stays in
+the folder it goes into, is copied as a link, never followed, and `cp` names it in its
+output. Such a link can replace a file of yours of the same name.
 
 Out of a VM, what arrives is written by the VM, so `cp` is careful with it. It unpacks
 the copy into a new empty folder (`.devvm-cp.XXXXXX`, next to what it writes, removed

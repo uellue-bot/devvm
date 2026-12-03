@@ -341,8 +341,14 @@ rules of `docker cp` (F14) [OpenSpec change d5-copy of uellue-bot/werkstatt].
 - **Where it differs from `docker cp`**: no `-a`, `-L`, `-q` or `-` (a tar stream is
   `devvm ssh 'tar ...'`); the VM must run; files in the VM belong to the VM user, on the
   host to the invoking user; modes are kept except setuid and setgid, under the umask.
-  Docker refuses a relative link whose target lies outside the folder it unpacks into
-  ("invalid symlink"); devvm copies it as a link (open question 7). A link that lies in
+  Links whose target lies outside, as docker treats them (tried with Docker 26.1.5,
+  2026-12-03, both directions): a relative link whose target lies outside the folder the
+  copy is unpacked into (the parent of the copied entry, or DEST for `SRC/.`) is refused
+  ("invalid symlink"), also as the top entry; an absolute link is kept. devvm refuses
+  before anything is written (docker had written part), and names every link it keeps
+  whose target lies outside the copied entry (`cp_links`, which also runs in the VM;
+  the owner: follow docker; review of 2026-12-03: a top entry that is a link had made
+  DEST a link without a word). A link that lies in
   the destination: docker follows a DEST that is itself a link (it wrote into the folder
   the link leads to), refuses a folder in its place ("cannot overwrite non-directory"),
   and replaces it by a file; devvm stops at each ("Out of a VM" above).
@@ -478,10 +484,9 @@ Things the sources do not settle; the answers belong here once decided.
    stale in the VM (a commit pushed from the VM counts as pushed). Nobody has hit these;
    uellue-bot/devvm#6 names "the tools installed since, and the Claude Code setup" as lost
    too, which the fixed line says. [uellue-bot/devvm#6]
-7. `cp`: Docker 26.1.5 refuses to unpack a relative link whose target lies outside the
-   folder it unpacks into (`docker cp ctr:/site/. ./www` with `site/link -> ../x`:
-   "invalid symlink", exit 1, tried 2026-12-03), in both directions. devvm copies such a
-   link as a link and never follows it. Follow docker here as well?
+7. `cp`: a relative link whose target lies outside the folder the copy is unpacked into.
+   Decided 2026-12-03 by the owner's rule for this command, "follow docker": refused, as
+   Docker 26.1.5 refuses it; see "cp".
 8. `cp`: the stream out of a VM has no bound in size or time; a VM can fill the disk
    that holds the destination. Is a bound wanted, and which?
 9. `cp`: uellue-bot/devvm#5 asks for a note on `sshfs` in the README; left out, because
