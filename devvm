@@ -1465,17 +1465,25 @@ cmd_create() {
     cmd_wait
     # A VM made from a remote clones its work repository itself, as the VM user, without
     # credentials: no forwarded agent (-a), no prompt; what git says is shown as plain text
-    local clone='' clone_rc=0
+    local clone='' clone_rc=0 said=''
     if [ -n "$DEF_DIR" ]; then
         clone=$(clone_command)
         echo "Cloning in the VM: $clone"
-        vm_ssh -a "GIT_TERMINAL_PROMPT=0 GIT_SSH_COMMAND='ssh -o BatchMode=yes' $clone" 2>&1 |
-            LC_ALL=C tr -c '\011\012\040-\176' '?' || clone_rc=$?
+        said=$(vm_ssh -a "GIT_TERMINAL_PROMPT=0 GIT_SSH_COMMAND='ssh -o BatchMode=yes' $clone" 2>&1 |
+            head -c 65536 | LC_ALL=C tr -c '\011\012\040-\176' '?') || clone_rc=$?
+        [ -z "$said" ] || printf '%s\n' "$said"
+        # status says whether the checkout is there
+        echo "cloned=$([ "$clone_rc" = 0 ] && echo yes || echo no)" | as_user tee -a "$DEF_DIR/source" > /dev/null
     fi
     cmd_snapshot clean
     if [ "$clone_rc" != 0 ]; then
-        echo "$DEVVM_VM_NAME is ready, with snapshot \"clean\", but without a checkout: it could not clone" >&2
-        echo "the work repository (a private one needs credentials in the VM, e.g. after the enrolment)." >&2
+        local branch
+        branch=$(definition_field branch)
+        echo "$DEVVM_VM_NAME is ready, with snapshot \"clean\", but without a checkout: git clone in the VM failed." >&2
+        if [ -n "$branch" ] && grep -q "Remote branch .* not found" <<< "$said"; then
+            echo "The branch $branch does not exist in $(definition_field work)." >&2
+        fi
+        echo "git said: $(grep -v '^Cloning into' <<< "$said" | tail -n 3 | paste -sd ' ' - | cut -c1-300)" >&2
         echo "To clone it, log in with $(prog_for_vm) ssh and run: $clone" >&2
         exit 1
     fi
@@ -1839,7 +1847,11 @@ cmd_status() {
     elif [ -n "$DEF_DIR" ]; then
         local branch
         branch=$(definition_field branch)
-        echo "Workspace:  ~/$DEVVM_VM_REPO, cloned in the VM from $(definition_field work)${branch:+, branch $branch}"
+        if [ "$(definition_field cloned)" = yes ]; then
+            echo "Workspace:  ~/$DEVVM_VM_REPO, cloned in the VM from $(definition_field work)${branch:+, branch $branch}"
+        else
+            echo "Workspace:  ~/$DEVVM_VM_REPO, not cloned: create could not clone $(definition_field work)${branch:+, branch $branch}"
+        fi
         echo "Definition: .devvm/ of $(definition_field remote) at commit $(definition_field commit)"
         echo "            stored in $DEF_DIR"
     else

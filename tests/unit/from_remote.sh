@@ -685,6 +685,30 @@ test_a_failed_clone_ends_with_the_command_to_run() {
     assert_contains "$(cat "$TMP/calls")" "snapshot clean"
     assert_contains "$(cat "$TMP/out")" "without a checkout"
     assert_contains "$(cat "$TMP/out")" "git clone -b topic -- https://example.invalid/o/workrepo ~/workrepo"
+    # First user: what git said, no guess at credentials; status claims no clone
+    assert_contains "$(tail -n 4 "$TMP/out")" "git said: fatal: could not read Username"
+    assert_not_contains "$(cat "$TMP/out")" credentials
+    require_vm() { :; }
+    virsh() { case "$1" in dominfo) echo "CPU(s): 2" ;; domstate) echo running ;; esac; }
+    vm_ip() { echo 192.0.2.1; }
+    list_snapshots() { :; }
+    missing_shares() { :; }
+    vm_workspace() { :; }
+    out=$(cmd_status)
+    assert_not_contains "$out" "cloned in the VM"
+    assert_contains "$out" "not cloned"
+}
+
+test_a_branch_that_does_not_exist_is_named() {
+    store_definition
+    . "$DEVVM" -n $VM
+    stub_vm_create
+    vm_ssh() { echo "Cloning into '/home/dev/workrepo'..."; echo "warning: Could not find remote branch topic to clone." >&2
+               echo "fatal: Remote branch topic not found in upstream origin" >&2; return 128; }
+    set +e
+    (set -e; cmd_create) > "$TMP/out" 2>&1
+    set -e
+    assert_contains "$(cat "$TMP/out")" "The branch topic does not exist in https://example.invalid/o/workrepo"
 }
 
 test_a_relative_mount_is_refused() {

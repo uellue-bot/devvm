@@ -161,7 +161,10 @@ d3-create-from-remote, whose design gives each decision its source]:
    shared, and after `wait` clones the work remote in the VM (`git clone [-b BRANCH] --
    WORK ~/<name>`, as the VM user, ssh without agent forwarding, no prompts, output as
    printable ASCII) before the snapshot `clean`. A failed clone ends `create` with a
-   status other than 0 after the snapshot, with the command to run in the VM.
+   status other than 0 after the snapshot, with git's last lines, "the branch B does not
+   exist" when git says so, and the command to run in the VM; no guess at the cause.
+   The file `source` records `cloned=yes` or `no`, and `status` says "not cloned"
+   unless it is yes (first user's trial: it claimed a clone that had failed).
 7. If no VM exists when `create --from` ends, the stored definition is removed; when
    libvirt cannot say, it stays (without it, later commands would read the current
    folder's `.devvm/` for that VM).
