@@ -2876,7 +2876,9 @@ cp_out() {   # PATH (in the VM) DEST
         src=${src%/.}
         [ -n "$src" ] || src=/
     else
-        name=$(cp_source_name "$src")
+        # Its own check: errexit is off where cp is called in a condition, and with an
+        # empty name the VM would send its whole /
+        name=$(cp_source_name "$src") || exit 1
     fi
     # The destination as typed must not be a link: an earlier copy from the VM can have
     # left it, and a copy through it would write wherever it leads [d5, decision 4c].
@@ -3057,7 +3059,7 @@ cp_in() {   # SRC PATH (in the VM)
         [ -d "$src" ] || { echo "$PROG cp: no folder $src on this workstation; nothing was copied." >&2; exit 1; }
         tar_args=(-C "$src" -cf - .)
     else
-        name=$(cp_source_name "$src")
+        name=$(cp_source_name "$src") || exit 1   # its own check, as in cp_out
         [ -e "$src" ] || [ -L "$src" ] || { echo "$PROG cp: no file or folder $src on this workstation; nothing was copied." >&2; exit 1; }
         [ -d "$src" ] && [ ! -L "$src" ] || kind=f
         tar_args=(-C "$(dirname -- "$src")" -cf - -- "$name")

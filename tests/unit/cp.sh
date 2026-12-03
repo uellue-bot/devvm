@@ -139,11 +139,19 @@ test_paths_in_the_vm_that_start_with_a_dash() {
     assert_eq "$(cat "$TMP/vm/-e/b")" local
 }
 
+# Also where errexit is off, as in a condition: nothing reaches the VM or tar. Both are
+# replaced by stubs that only note the call: before this was checked, :/ copied the
+# whole file system of the machine that ran the tests.
 test_a_source_without_a_name() {
     . "$DEVVM"; stub_vm
-    for src in : :. :.. :/ ; do
-        assert_fails cmd_cp "$src" ./x
+    as_user() { "$@"; }
+    vm_ssh() { echo "vm_ssh $*" >> "$TMP/called"; return 1; }
+    tar() { echo "tar $*" >> "$TMP/called"; return 1; }
+    local args
+    for args in ": ./x" ":. ./x" ":.. ./x" ":/ ./x" " :x" ". :x" ".. :x" "/ :x"; do
+        assert_fails cmd_cp "${args% *}" "${args##* }"
         assert_contains "$(cat "$TMP/out")" "name a file or folder"
+        [ ! -s "$TMP/called" ] || fail "cp ${args% *} ${args##* } went on: $(cat "$TMP/called")"
     done
     [ ! -e x ] || fail "copied"
 }
@@ -634,13 +642,14 @@ test_out_a_folder_that_cannot_be_read_through() {
 # and then refuse, so cp stops before
 test_out_a_file_against_a_folder_writes_nothing() {
     . "$DEVVM"; stub_vm
-    mkdir -p "$TMP/vm/out/a" x/b x/l; echo f > "$TMP/vm/out/a/f"
+    mkdir -p "$TMP/vm/out/a" x/l; echo f > "$TMP/vm/out/a/f"
     echo b > "$TMP/vm/out/b"; echo z > "$TMP/vm/out/z"
+    # One clash at a time: the order in which cp meets them is the file system's
     echo mine > x/a
     assert_fails cmd_cp :out/. ./x
     assert_contains "$(cat "$TMP/out")" "./x/a is a file, where the copy has a folder"
     [ ! -e x/z ] || fail "x/z written"
-    rm x/a
+    rm x/a; mkdir x/b
     assert_fails cmd_cp :out/. ./x
     assert_contains "$(cat "$TMP/out")" "./x/b is a folder, where the copy has a file"
     [ ! -e x/z ] || fail "x/z written"
