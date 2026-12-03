@@ -422,9 +422,11 @@ EOF
 
     # With "set" or "read" in virsh-fail, this virsh sends those metadata calls to a
     # socket that does not exist, and libvirt's own error comes back. A function, as
-    # devvm sets its own PATH; exported, as devvm and its child create are scripts.
+    # devvm sets its own PATH; exported, as devvm and its child create are scripts. devvm
+    # reads the mark with -c URI in front of the subcommand.
     eval "virsh() {
-        local mode want
+        local mode want conn=()
+        if [ \"\$1\" = -c ]; then conn=(-c \"\$2\"); shift 2; fi
         mode=\$(cat '$TMP/virsh-fail' 2> /dev/null || true)
         if [ \"\$1\" = metadata ] && [ -n \"\$mode\" ]; then
             case \" \$* \" in *' --set '*) want=set ;; *) want=read ;; esac
@@ -433,7 +435,7 @@ EOF
                 return
             fi
         fi
-        command virsh \"\$@\"
+        command virsh \"\${conn[@]}\" \"\$@\"
     }"
     export -f virsh
 
