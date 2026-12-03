@@ -93,6 +93,16 @@ free to do all of that, while its mistakes must not hit the host [README].
   pruning of unused base images. [4ba05da, 00393ca] Save to disk, so that a VM frees
   its RAM and CPUs and survives a host reboot, and restore; status and ls show the
   state. [user request, 2026-11-04]
+- **F14 Agent machines.** `devvm -n VM create --agent --from REMOTE` makes a VM marked,
+  for its life, as an agent machine: it shares nothing with the workstation, gets no
+  forwarded SSH agent whatever the site allows, none of the person's git identity, and
+  `--no-agent` makes an ordinary VM. One line in `site.env` makes `--agent` the default
+  of a workstation. An agent machine is made from a remote only. The mark is read before
+  any project file and fails closed: a mark that cannot be written leaves no VM, one that
+  cannot be read stops the command. `destroy` removes an agent machine's host key.
+  [uellue-bot/devvm#7; the principal in Werkstatt's `openspec/stage-3-answers.md`,
+  answers 74 ("That sounds like agood idea!") and 76 ("sounds good!"); Werkstatt's change
+  d7-devvm-agent-machine, decisions 4, 5, 8 to 8e, 9]
 
 ## Non-functional requirements
 
@@ -100,13 +110,15 @@ free to do all of that, while its mistakes must not hit the host [README].
   Claude Code token on opt-in, and no SSH agent forwarding: devvm's connections set
   `ForwardAgent=no`, `ForwardX11=no` and `PermitLocalCommand=no` against the user's SSH
   configuration, and `devvm ssh -A` is refused, with one exception: a workstation whose
-  `site.env` has `DEVVM_SSH_FORWARD_AGENT=1` allows `-A`, with a warning. Upstream
+  `site.env` has `DEVVM_SSH_FORWARD_AGENT=1` allows `-A`, with a warning, except into an
+  agent machine (F14), and no git identity goes into an agent machine. Upstream
   pushes happen on the host. [README, be74a09, uellue-bot/devvm#4; owner, 2026-12-02:
   "Make the state off, refused the default, and say how to enable when refused, and
   short reference why that is maybe not the best idea."; "Warning on `-A` would be
   enough IMO."]
 - **N2 Verified SSH**, not trust-on-first-use; a re-created VM keeps its identity.
-  [README]
+  [README] An agent machine does not: one made again under the same name gets a new
+  host key, so that it cannot be taken for the old one. [uellue-bot/devvm#7]
 - **N3 Reproducible VMs**: the base image is pinned to a release and checksum-verified.
   [README]
 - **N4 No root for daily use**: membership in the `libvirt` group is enough. Under

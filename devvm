@@ -50,6 +50,37 @@ if [[ $(declare -p SITE_ENV 2> /dev/null) != "declare -r"* ]]; then
     readonly SITE_ENV
 fi
 
+# The mark of an agent machine (Werkstatt's change d7-devvm-agent-machine, decisions 8 to
+# 9): the element <agent-machine/> in devvm's namespace of the VM's libvirt metadata,
+# written by create --agent --from before the snapshot "clean". It lives on the
+# workstation, where nothing in the VM reaches it, survives reset (the snapshot holds the
+# domain's definition) and goes with the VM at destroy. Start-up reads it into VM_MARK
+# for the VM it acts on, before any project file; never from the environment.
+META_URI=https://devvm.invalid/1
+unset VM_MARK VM_MARK_OF
+# Prints "agent", "ordinary" (metadata read, no mark) or "none" (no such VM). Whatever
+# libvirt cannot answer stops devvm: a read that fails is not "ordinary" (decision 8d).
+vm_mark() {   # VM URI
+    local names out
+    if ! names=$(LC_ALL=C LIBVIRT_DEFAULT_URI=$2 virsh list --all --name 2>&1); then
+        echo "Cannot ask libvirt ($2) which VMs exist, so devvm cannot tell whether $1 is an agent machine; nothing was done. libvirt said:" >&2
+        printf '%s\n' "${names:0:1000}" | LC_ALL=C tr -c '\012\040-\176' '?' >&2
+        exit 1
+    fi
+    if ! grep -qxF -- "$1" <<< "$names"; then
+        echo none
+        return
+    fi
+    if out=$(LC_ALL=C LIBVIRT_DEFAULT_URI=$2 virsh metadata "$1" --uri "$META_URI" 2>&1); then
+        case $out in *"<agent-machine"*) echo agent ;; *) echo ordinary ;; esac
+        return
+    fi
+    case $out in *"metadata not found"*) echo ordinary; return ;; esac
+    echo "Cannot read whether $1 is an agent machine (from libvirt's metadata of the VM); nothing was done. libvirt said:" >&2
+    printf '%s\n' "${out:0:1000}" | LC_ALL=C tr -c '\012\040-\176' '?' >&2
+    exit 1
+}
+
 # Ask a yes/no question; exits unless answered with y. Without a terminal there is no one
 # to ask, so fail loudly instead of reading EOF; HINT says how to skip the question.
 confirm() {
@@ -228,6 +259,10 @@ fi
 saved_env=$(export -p)
 ENV_VM_NAME=   # only if exported: a re-sourced devvm (unit tests) has its own from before
 if [ -n "${DEVVM_VM_NAME:-}" ] && [[ ${DEVVM_VM_NAME@a} == *x* ]]; then ENV_VM_NAME=$DEVVM_VM_NAME; fi
+# Likewise the libvirt that the command will use, for the read of the mark before the
+# project's file
+ENV_LIBVIRT_URI=
+if [ -n "${DEVVM_LIBVIRT_URI:-}" ] && [[ ${DEVVM_LIBVIRT_URI@a} == *x* ]]; then ENV_LIBVIRT_URI=$DEVVM_LIBVIRT_URI; fi
 # shellcheck source=defaults.env
 source "$HERE/defaults.env"
 if [ -f "$SITE_ENV" ]; then
@@ -269,10 +304,22 @@ FROM_CREATE=
 if [ "${1:-}" = create ]; then
     for a in "${@:2}"; do [ "$a" != --from ] || FROM_CREATE=1; done
 fi
+# The mark of the VM named without a project file, read before any project file: a
+# marked VM never reads the current folder's .devvm/, only its stored definition
+# (Werkstatt's change d7-devvm-agent-machine, decision 8b)
+VM_MARK='' VM_MARK_OF=''
+MARK_URI=${ENV_LIBVIRT_URI:-$DEVVM_LIBVIRT_URI}
+if [ -z "$NO_COMMAND" ] && [[ $early_vm_name =~ ^[A-Za-z0-9][A-Za-z0-9_.-]*$ ]]; then
+    VM_MARK=$(vm_mark "$early_vm_name" "$MARK_URI") || exit 1
+    VM_MARK_OF=$early_vm_name
+fi
 if [ -n "$FROM_CREATE" ]; then
     REPO_ROOT='' PROJECT_DIR=''
 elif [ -n "$DEF_DIR" ]; then
     REPO_ROOT='' PROJECT_DIR=$DEF_DIR/.devvm
+elif [ "$VM_MARK" = agent ]; then
+    # Its definition is gone: then no project at all
+    REPO_ROOT='' PROJECT_DIR=''
 fi
 # Whether a file of the current folder's .devvm/ was sourced; create --from refuses then
 CWD_PROJECT_READ=
@@ -305,6 +352,8 @@ site_value() {   # NAME DEFAULT: the value site.env gives NAME, or DEFAULT
 DEVVM_SSH_FORWARD_AGENT=$(site_value DEVVM_SSH_FORWARD_AGENT 0)
 # The agent account (change d7-devvm-agent-machine, decision 13, which defines the line)
 DEVVM_AGENT_ACCOUNT=$(site_value DEVVM_AGENT_ACCOUNT '')
+# create makes agent machines by default where this is 1 (d7, decision 8e)
+DEVVM_AGENT_DEFAULT=$(site_value DEVVM_AGENT_DEFAULT 0)
 if [ -n "$REPO_ROOT" ]; then
     : "${DEVVM_VM_REPO:=$(repo_name)}"
     : "${DEVVM_VM_PREFIX:=$(default_prefix)}"
@@ -314,6 +363,8 @@ if [ -n "$DEF_DIR" ]; then
     DEVVM_SHARE_WORKSPACE=0
     DEVVM_VM_REPO=$(definition_field repo)
 fi
+# An agent machine shares nothing, whatever the settings say (d7, decision 4)
+[ "$VM_MARK" != agent ] || DEVVM_SHARE_WORKSPACE=0
 
 # The VM named after the branch of this checkout; empty without a branch
 branch_vm() {
@@ -374,6 +425,27 @@ if [ -z "$DEF_DIR$FROM_CREATE" ] && [ -n "$DEVVM_VM_NAME" ] && [ -e "$DEVVM_POOL
             exit 1 ;;
     esac
 fi
+# The mark of a VM whose name came from this checkout's settings or branch, or of a VM in
+# another libvirt than the one read above: read now, before commands.sh. Such a name
+# came from the checkout's files, which an agent machine never reads: address it by name.
+if [ -z "$NO_COMMAND" ] && [ -n "$DEVVM_VM_NAME" ] &&
+    { [ "$DEVVM_VM_NAME" != "$VM_MARK_OF" ] || [ "$DEVVM_LIBVIRT_URI" != "$MARK_URI" ]; }; then
+    VM_MARK=$(vm_mark "$DEVVM_VM_NAME" "$DEVVM_LIBVIRT_URI") || exit 1
+    VM_MARK_OF=$DEVVM_VM_NAME
+    [ "$VM_MARK" != agent ] || DEVVM_SHARE_WORKSPACE=0
+    if [ "$VM_MARK" = agent ] && [ -n "$CWD_PROJECT_READ$REPO_ROOT" ]; then
+        case "${1:-}" in
+            ls|use) ;;
+            *)
+                echo "$DEVVM_VM_NAME is an agent machine, which never reads a checkout's .devvm/; this checkout's" >&2
+                echo "settings or branch named it. Address it by name: $PROG -n $DEVVM_VM_NAME ${1:-}" >&2
+                exit 1 ;;
+        esac
+    fi
+fi
+# Not changed by a file sourced later (commands.sh); in the unit tests, devvm is sourced
+# more than once in one shell
+if [ "${BASH_SOURCE[0]}" = "$0" ]; then readonly VM_MARK VM_MARK_OF; fi
 case "$DEVVM_POOL_DIR" in *[[:space:]]*|"") echo "DEVVM_POOL_DIR must be an absolute path without whitespace" >&2; exit 1 ;; esac
 case "$DEVVM_SSH_PUBKEY_FILE" in *[[:space:]]*) echo "DEVVM_SSH_PUBKEY_FILE must be a path without whitespace (ssh gets the private key beside it by path); move the key pair or link it to such a path" >&2; exit 1 ;; esac
 
@@ -430,20 +502,25 @@ named after the branch, unless set with: $PROG use VM
                     * marks the one of this checkout
   use [VM|--clear]  set the VM of this checkout, instead of the one named after the
                     branch (e.g. to keep a VM across branches); without VM: show it
-  create [--no-wait]
+  create [--no-wait] [--no-agent]
                     download base image, create and start the VM; shares this checkout
                     at $DEVVM_WORKSPACE_ROOT/<folder> unless DEVVM_SHARE_WORKSPACE=0, and DEVVM_MOUNTS;
                     then waits for it (as wait) and takes snapshot "clean", unless --no-wait
   create --from REMOTE [--commit REV] [--work REMOTE] [--branch BRANCH] [-y]
-         [--trust-unread-definition]
+         [--trust-unread-definition] [--agent|--no-agent]
                     with -n VM: a VM from a Git remote, without a checkout here. Asks once
                     whether you trust the remote's .devvm/ (it runs on this workstation),
                     again when it changed; the work repository (default: REMOTE) is
-                    cloned in the VM only. See "A VM from a remote" in the README
+                    cloned in the VM only. See "A VM from a remote" in the README.
+                    --agent makes an agent machine, for its life: it shares nothing, gets
+                    no forwarded agent, git identity or shared Claude token, and setup-dev
+                    runs the site's enrolment in it (README, "Agent machines");
+                    DEVVM_AGENT_DEFAULT=1 in site.env makes it the default, --no-agent not
   wait              wait until cloud-init (and the project's provisioning) has finished
   ssh [CMD...]      log in to the VM or run CMD there, both in the workspace;
                     no agent, X11 or local command is forwarded, -A is refused unless
-                    DEVVM_SSH_FORWARD_AGENT=1 is in site.env (README)
+                    DEVVM_SSH_FORWARD_AGENT=1 is in site.env (README), and always into
+                    an agent machine
   ip                print the VM's IP address
   status [-v]       show VM state, size, workspace and snapshots; -v adds virsh's details
   start             boot the VM, restore a saved one, or continue a paused one; wait
@@ -465,7 +542,8 @@ named after the branch, unless set with: $PROG use VM
                     as reset does, unless -y; -y after -- goes to the tests),
                     push the branch to an unshared VM, run DEVVM_TEST_COMMAND with ARGS in
                     the checkout; exits with the tests' status
-  destroy [-y]      remove the VM, its disk and snapshots (keeps base image and host key)
+  destroy [-y]      remove the VM, its disk and snapshots (keeps base image and host key;
+                    an agent machine's host key goes too)
   prune             delete base images that no VM disk and no current setting uses
   setup-dev         copy the host's git identity and install Claude Code in the VM, with
                     the kaizen plugin (uellue/skills), its companions Matt Pocock's skills
@@ -601,10 +679,15 @@ cmd_ssh() {
     fi
 }
 
-# Is the VM an agent machine? The mark is d7's (create --agent) and does not exist yet:
-# until it does, no VM is one. Only ssh_check_forwarding asks.
+# Is the VM an agent machine? From the mark read at start-up (see vm_mark), or read now for
+# another VM, or where start-up read none (devvm sourced, as in the unit tests). Stops
+# devvm when libvirt cannot tell.
 vm_is_agent_machine() {   # VM
-    return 1
+    local mark=$VM_MARK
+    if [ -z "$mark" ] || [ "$1" != "$VM_MARK_OF" ]; then
+        mark=$(vm_mark "$1" "$DEVVM_LIBVIRT_URI") || exit 1
+    fi
+    [ "$mark" = agent ]
 }
 
 # Refuses a connection that would forward an agent or X11, or run a local command, as
@@ -716,8 +799,6 @@ GUEST_WS=
 # For a linked worktree: the main repository's git directory and where it would lie in
 # the VM by its position relative to the checkout on the host (see guest_git_links)
 GIT_COMMON='' GIT_MIRROR=''
-# libvirt metadata namespace in which create records the shared workspace
-META_URI=https://devvm.invalid/1
 
 # Paths end up in fstab, libvirt XML and option strings: keep them simple
 check_path() {
@@ -807,6 +888,12 @@ plan_mounts() {
         tgt=$(realpath -m "$tgt")
         case $type in
             bind)
+                if [ -n "$CREATE_AGENT" ]; then
+                    echo "An agent machine shares no folder of this workstation, but DEVVM_MOUNTS (set in" >&2
+                    echo "$(setting_origin DEVVM_MOUNTS)) names one: $spec" >&2
+                    echo "Remove the mount, or make it a folder on the VM's disk with type=volume." >&2
+                    exit 1
+                fi
                 src=$(expand_vars "$src")
                 # shellcheck disable=SC2088  # a literal ~ in the mount string
                 case $src in
@@ -843,7 +930,7 @@ print_shares() {
     for i in "${!FS_TAG[@]}"; do
         echo "  shares ${FS_SRC[i]} at ${FS_TGT[i]}, $([ -n "${FS_RO[i]}" ] && echo read-only || echo writable)"
     done
-    [ ${#FS_TAG[@]} -gt 0 ] || echo "  shares no folder with the host"
+    [ ${#FS_TAG[@]} -gt 0 ] || echo "  shares no folder with the host${CREATE_AGENT:+, since it is an agent machine}"
     for i in "${!VOL_NAME[@]}"; do
         echo "  volume ${VOL_NAME[i]} at ${VOL_TGT[i]}, on the VM's disk"
     done
@@ -934,9 +1021,11 @@ EOS
     echo "systemctl daemon-reload"
     # Login shells start in the workspace, like a devcontainer terminal
     echo "echo $(printf %q "if [ \"\$PWD\" = \"\$HOME\" ] && [ -d $GUEST_WS ]; then cd $GUEST_WS; fi") > $WS_PROFILE"
-    # The host's git identity, as devcontainers copy .gitconfig
+    # The host's git identity, as devcontainers copy .gitconfig; none for an agent machine
+    # (d7: none of the person's identity in a machine an agent is root in)
     local key val cmd=''
     for key in user.name user.email; do
+        [ -z "$CREATE_AGENT" ] || break
         val=$(as_user git ${REPO_ROOT:+-C "$REPO_ROOT"} config "$key" || true)
         [ -z "$val" ] || cmd+="git config --global $key $(printf %q "$val") && "
     done
@@ -1020,6 +1109,15 @@ next_steps() {
     local ws=$GUEST_WS p
     p=$(prog_for_vm)
     echo
+    if [ -n "$CREATE_AGENT" ]; then
+        # No hint names claude: what comes next is the enrolment's to say (d7-6, row I5)
+        echo "$DEVVM_VM_NAME is ready, with snapshot \"clean\" to return to. It is an agent machine: it shares"
+        echo "no folder with the host, and no git identity and no Claude token were placed in it. Next:"
+        echo "    $p setup-dev [--claude-token-file FILE]"
+        echo "                         run this site's enrolment in the VM (DEVVM_ENROL_* in site.env)"
+        echo "    $p ssh                log in"
+        return
+    fi
     echo "$DEVVM_VM_NAME is ready, with snapshot \"clean\" to return to. Next, depending on the use:"
     echo "  Interactive development:"
     if [ "$DEVVM_SHARE_WORKSPACE" != 1 ] && [ -z "$DEF_DIR" ]; then
@@ -1268,7 +1366,7 @@ create_vm_from_definition() {
 }
 
 create_from_remote() {
-    local from='' rev='' work='' branch='' yes='' unread='' args=("$@") hint=() a
+    local from='' rev='' work='' branch='' yes='' unread='' kind='' args=("$@") hint=() a
     while [ $# -gt 0 ]; do
         case $1 in
             --from|--commit|--work|--branch)
@@ -1281,6 +1379,7 @@ create_from_remote() {
             --branch) branch=$2; shift 2 ;;
             -y) yes=1; shift ;;
             --trust-unread-definition) unread=1; shift ;;
+            --agent|--no-agent) kind=$(create_kind "$kind" "$1") || exit 1; shift ;;
             --no-wait)
                 echo "create --from waits for the VM, to clone the work repository in it before the snapshot \"clean\": leave out --no-wait" >&2
                 exit 1 ;;
@@ -1293,6 +1392,13 @@ create_from_remote() {
     fi
     # Start-up reads no .devvm/ of the current folder for create --from; never go on if it did
     [ -z "$CWD_PROJECT_READ" ] || { echo "Internal error: the current folder's .devvm/ was read" >&2; exit 1; }
+    # The kind, from the options and site.env alone, recorded for the create of the
+    # stored definition, which writes the mark
+    local agent=0
+    case $kind in
+        --agent) agent=1 ;;
+        "") [ "$DEVVM_AGENT_DEFAULT" != 1 ] || agent=1 ;;
+    esac
     check_remote --from "$from"
     work=${work:-$from}
     check_remote --work "$work"
@@ -1416,7 +1522,7 @@ create_from_remote() {
     as_user mkdir "$FROM_TMP_DIR/.devvm"
     [ -z "$tree" ] || definition_write "$entries" "$FROM_TMP_DIR/.devvm"
     printf '%s\n' "# Where devvm create --from took the definition of $DEVVM_VM_NAME. Read by devvm, never sourced." \
-        "remote=$from" "commit=$commit" "tree=$tree" "work=$work" "branch=$branch" "repo=$repo" "date=$(date -Is)" |
+        "remote=$from" "commit=$commit" "tree=$tree" "work=$work" "branch=$branch" "repo=$repo" "agent=$agent" "date=$(date -Is)" |
         as_user tee "$FROM_TMP_DIR/source" > /dev/null
     if [ -n "$how" ]; then
         defs_lock
@@ -1473,19 +1579,93 @@ clone_command() {
     echo "git clone${branch:+ -b $(printf %q "$branch")} -- $(printf %q "$work") ~/$(printf %q "$DEVVM_VM_REPO")"
 }
 
+# Writes the mark of an agent machine into the VM's libvirt metadata, live and in its
+# definition, and reads it back; stops create if either fails (the EXIT trap then
+# removes the VM)
+write_mark() {
+    local err=''
+    if ! err=$(virsh metadata "$DEVVM_VM_NAME" --uri "$META_URI" --key devvm --live --config --set "<agent-machine/>" 2>&1) ||
+        [ "$(vm_mark "$DEVVM_VM_NAME" "$DEVVM_LIBVIRT_URI")" != agent ]; then
+        echo "Cannot write the mark of an agent machine into the libvirt metadata of $DEVVM_VM_NAME${err:+; libvirt said:}" >&2
+        [ -z "$err" ] || printf '%s\n' "${err:0:1000}" | LC_ALL=C tr -c '\012\040-\176' '?' >&2
+        exit 1
+    fi
+}
+
+# The EXIT trap of create: an agent machine without its mark is removed whole (VM, disk,
+# host key); otherwise the disk of a VM that virt-install did not define
+create_cleanup() {
+    if [ -n "$MARK_PENDING" ]; then
+        MARK_PENDING=
+        remove_unmarked_vm
+    elif [ "${NEW_DISK:-}" = "$DISK" ] && ! virsh dominfo "$DEVVM_VM_NAME" &> /dev/null; then
+        rm -f -- "${DISK:?}"
+    fi
+}
+remove_unmarked_vm() {
+    local names
+    virsh destroy "$DEVVM_VM_NAME" &> /dev/null || true
+    virsh undefine "$DEVVM_VM_NAME" --managed-save --snapshots-metadata --remove-all-storage &> /dev/null || true
+    rm -f -- "${DISK:?}"
+    as_user rm -f -- "${HOSTKEY:?}" "$HOSTKEY.pub" "${KNOWN_HOSTS:?}"
+    if names=$(virsh list --all --name 2> /dev/null) && ! grep -qxF -- "$DEVVM_VM_NAME" <<< "$names"; then
+        echo "Removed $DEVVM_VM_NAME, its disk and its host key: no VM was left behind." >&2
+    else
+        echo "$DEVVM_VM_NAME has no mark of an agent machine, and devvm could not remove it. Do not use it;" >&2
+        echo "remove it with: virsh undefine $DEVVM_VM_NAME --managed-save --snapshots-metadata --remove-all-storage" >&2
+    fi
+}
+
+# The kind of VM an option gives, after the options so far; both stop create
+create_kind() {   # SO_FAR OPTION
+    if [ -n "$1" ] && [ "$1" != "$2" ]; then
+        echo "create takes --agent and --no-agent, not both; nothing was made" >&2
+        exit 1
+    fi
+    echo "$2"
+}
+
+# Set by cmd_create for an agent machine; not from the environment
+CREATE_AGENT=''
+# While set, create has made parts of an agent machine that has no mark yet
+MARK_PENDING=''
+
 cmd_create() {
-    local no_wait='' a
+    local no_wait='' kind='' a
     for a; do
         [ "$a" != --from ] || { create_from_remote "$@"; return; }
     done
     [ -z "$DEF_DIR" ] || [ -z "${1:-}" ] ||
         { echo "$DEVVM_VM_NAME has a stored definition (made with create --from); create takes no option for it" >&2; exit 1; }
-    case "${1:-}" in
-        --no-wait) no_wait=1 ;;
-        "") ;;
-        -n|--vm) echo "Unknown option for create: $1; -n goes before the command: $PROG -n ${2:-NAME} create" >&2; exit 1 ;;
-        *) echo "Unknown option for create: $1" >&2; exit 1 ;;
-    esac
+    while [ $# -gt 0 ]; do
+        case "$1" in
+            --no-wait) no_wait=1 ;;
+            --agent|--no-agent) kind=$(create_kind "$kind" "$1") || exit 1 ;;
+            -n|--vm) echo "Unknown option for create: $1; -n goes before the command: $PROG -n ${2:-NAME} create" >&2; exit 1 ;;
+            *) echo "Unknown option for create: $1" >&2; exit 1 ;;
+        esac
+        shift
+    done
+    # The kind: create --from recorded it in the stored definition; an agent machine is
+    # made from a remote only (d7, decision 8a)
+    if [ -n "$DEF_DIR" ]; then
+        case $(definition_field agent) in
+            1) CREATE_AGENT=1 ;;
+            0|"") ;;
+            *) echo "Cannot read the kind of VM from $DEF_DIR/source" >&2; exit 1 ;;
+        esac
+    elif [ "$kind" = --agent ]; then
+        echo "An agent machine is made from a remote, not from a checkout:" >&2
+        echo "    $PROG -n NAME create --agent --from REMOTE" >&2
+        echo "For an ordinary VM of this checkout: $PROG create --no-agent. Nothing was made." >&2
+        exit 1
+    elif [ -z "$kind" ] && [ "$DEVVM_AGENT_DEFAULT" = 1 ]; then
+        echo "On this workstation VMs are agent machines by default (DEVVM_AGENT_DEFAULT=1 in $SITE_ENV)," >&2
+        echo "and an agent machine is made from a remote: $PROG -n NAME create --from REMOTE" >&2
+        echo "For an ordinary VM of this checkout: $PROG create --no-agent. Nothing was made." >&2
+        exit 1
+    fi
+    [ -z "$CREATE_AGENT" ] || DEVVM_SHARE_WORKSPACE=0
     if virsh dominfo "$DEVVM_VM_NAME" &>/dev/null; then
         echo "VM $DEVVM_VM_NAME already exists" >&2
         exit 1
@@ -1536,9 +1716,18 @@ cmd_create() {
     # VM is defined after all (virt-install interrupted late): the disk is then its.
     # NEW_DISK is set empty first, and the trap deletes only the disk of this VM (DISK),
     # never another path that NEW_DISK may hold from the environment.
+    # An agent machine: from here until its mark is written, the trap removes all that
+    # this run made (create_cleanup), also when create is interrupted (d7, decision 8d).
     NEW_DISK=
     # shellcheck disable=SC2064
-    trap "rm -rf -- '$ci_dir'; [ \"\${NEW_DISK:-}\" != \"\$DISK\" ] || virsh dominfo \"\$DEVVM_VM_NAME\" &>/dev/null || rm -f -- \"\${DISK:?}\"" EXIT
+    trap "rm -rf -- '$ci_dir'; create_cleanup" EXIT
+    if [ -n "$CREATE_AGENT" ]; then
+        trap 'exit 1' INT TERM HUP
+        MARK_PENDING=1
+        # A key left by an earlier VM of this name is not taken: the machine of an agent
+        # gets a host key of its own (issue 7)
+        as_user rm -f -- "${HOSTKEY:?}" "$HOSTKEY.pub" "${KNOWN_HOSTS:?}"
+    fi
     # Host key: kept across re-creates, so a VM of this name keeps its identity
     if [ ! -f "$HOSTKEY" ]; then
         as_user ssh-keygen -q -t ed25519 -N '' -C "$DEVVM_VM_NAME host key" -f "$HOSTKEY"
@@ -1560,7 +1749,10 @@ cmd_create() {
         # virt-install's hint to finish an installation at the console does not apply
         { grep -v -e '^Domain is still running' -e '^You can reconnect to the console' || true; }
     NEW_DISK=   # the VM exists now, and destroy removes its disk
-    if [ "$DEVVM_SHARE_WORKSPACE" = 1 ]; then
+    if [ -n "$CREATE_AGENT" ]; then
+        write_mark
+        MARK_PENDING=
+    elif [ "$DEVVM_SHARE_WORKSPACE" = 1 ]; then
         virsh metadata "$DEVVM_VM_NAME" --uri "$META_URI" --key devvm --live --config \
             --set "<workspace host=\"$REPO_ROOT\" guest=\"$GUEST_WS\"/>" > /dev/null
     fi
@@ -1991,14 +2183,18 @@ cmd_destroy() {
     if [ "${1:-}" != "-y" ]; then
         confirm "Remove VM $DEVVM_VM_NAME with disk $DISK and all snapshots?" "use destroy -y"
     fi
+    local agent=''
+    vm_is_agent_machine "$DEVVM_VM_NAME" && agent=1
     snaps=$(virsh snapshot-list "$DEVVM_VM_NAME" --name | grep -c . || true)
     virsh destroy "$DEVVM_VM_NAME" &>/dev/null || true
     virsh undefine "$DEVVM_VM_NAME" --managed-save --snapshots-metadata --remove-all-storage > /dev/null
-    # The host key stays: a VM re-created under this name keeps its identity
+    # The host key stays: a VM re-created under this name keeps its identity. Not that of
+    # an agent machine: one made again under this name gets a new one (issue 7)
     rm -f "$KNOWN_HOSTS"
+    [ -z "$agent" ] || as_user rm -f -- "${HOSTKEY:?}" "$HOSTKEY.pub"
     # The definition of a VM made from a remote goes with it
     [ -z "$DEF_DIR" ] || as_user rm -rf -- "${DEVVM_POOL_DIR:?}/${DEVVM_VM_NAME:?}.definition"
-    echo "Destroyed $DEVVM_VM_NAME: the disk and $snaps snapshot(s) are removed"
+    echo "Destroyed $DEVVM_VM_NAME: the disk and $snaps snapshot(s) are removed${agent:+, and the host key of this agent machine}"
 }
 
 cmd_start() {

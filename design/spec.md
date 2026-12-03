@@ -37,10 +37,15 @@ Implementation: the exported environment is saved (`export -p`), the files are s
 then the saved environment is re-applied.
 
 Order at start-up: `defaults.env`, `site.env`; then the VM's name as far as it is known
-without a project file (`-n`, `DEVVM_VM_NAME` in the environment, `devvm use`); if the
+without a project file (`-n`, `DEVVM_VM_NAME` in the environment, `devvm use`), and for
+a command (not the usage) the mark of an agent machine of that VM (section "Agent
+machines"); if the
 pool holds `<name>.definition/` for it, that is the project, and for `create --from` there
-is none; otherwise the current checkout's `config.env`, the name from the settings or
-the branch, and `commands.sh`. A name from the settings or the branch that has a stored
+is none; a marked VM without one has no project; otherwise the current checkout's
+`config.env`, the name from the settings or the branch, and `commands.sh`. A name from
+the settings or the branch, or a libvirt other than the one the mark was read from, has
+its mark read before `commands.sh`; a marked VM named so stops every command but `ls`
+and `use`, naming `-n`. A name from the settings or the branch that has a stored
 definition stops every command but usage, `ls` and `use`, naming `-n`: the checkout's
 files were read already. [uellue-bot/devvm#3, Werkstatt's change d3-create-from-remote,
 decision 6]
@@ -174,11 +179,59 @@ d3-create-from-remote, whose design gives each decision its source]:
    libvirt cannot say, it stays (without it, later commands would read the current
    folder's `.devvm/` for that VM).
 
+`--agent` and `--no-agent` choose the kind (section "Agent machines"); the file
+`source` records it as `agent=1` or `agent=0` for step 6, which writes the mark.
+
 For such a VM: `status` shows the definition's remote and commit; `destroy` removes
 `<pool>/<vm>.definition/`; `push` and `fetch` refuse; `test` refuses without
 `--no-reset` (after a reset no push brings the checkout up to date) and pushes nothing;
 a relative mount source is an error. The question is a trial (the owner: "Let's try
 that!").
+
+### Agent machines
+
+[uellue-bot/devvm#7; Werkstatt's change d7-devvm-agent-machine, whose design gives each
+decision its source; the principal's answers 74 and 76 there]
+
+- **The kind.** `devvm -n VM create --agent --from REMOTE` makes an agent machine,
+  `--no-agent` an ordinary VM; both together stop `create`. Without either, the site's
+  `DEVVM_AGENT_DEFAULT` decides (1: agent machine), read from `site.env` alone with
+  `site_value`, as `DEVVM_SSH_FORWARD_AGENT` and `DEVVM_AGENT_ACCOUNT` are. An agent
+  machine is made from a remote only: `create --agent` without `--from`, and `create`
+  without `--from` where the default is 1, stop before anything is made and name `--from
+  REMOTE` and `--no-agent` (decision 8a). It then always has a stored definition whose
+  content the person was asked about.
+- **The mark.** `create` of the stored definition writes `<agent-machine/>` into the
+  domain's metadata in devvm's namespace (`META_URI`, where an ordinary VM records its
+  shared workspace), `--live --config`, right after `virt-install` and before `wait` and
+  the snapshot `clean`, and reads it back. From the host key until then, the `EXIT` trap
+  (also run on INT, TERM, HUP) removes the VM, its disk, its host key and `known_hosts`,
+  and says whether no VM was left behind. A `SIGKILL` in that window cannot be caught; the
+  VM is then left without a mark, as an ordinary VM, and the message says nothing.
+  Nothing writes the mark again; `undefine` at `destroy` removes it with the VM; the
+  snapshot holds the domain's definition, so `reset` keeps it (one e2e step checks it).
+- **Read first, fail closed.** For a command (not the usage), start-up reads the mark of
+  the VM named by `-n`, the environment or `devvm use` before any project file:
+  `virsh list --all --name`, then `virsh metadata --uri META_URI` (C locale). A VM that
+  is not listed has none; a read that succeeds without the element, or libvirt's
+  "metadata not found", means an ordinary VM; any other failure of either call stops the
+  command and says so. A marked VM never reads the current folder's `.devvm/`. The
+  result is kept in `VM_MARK`, unset at the top (an exported value is not taken), and
+  read-only once read when devvm runs as a command, so a file sourced later cannot change
+  it. The libvirt for this read is the environment's `DEVVM_LIBVIRT_URI` if exported,
+  else `site.env`'s; if the project's file names another, the mark is read again there.
+  What does not hold: the stored definition is shell code in devvm's own process (it
+  can define a function `virsh`); its guard is the question of `create --from`
+  (decision 8b).
+- **What an agent machine does not get.** No share whatever `DEVVM_SHARE_WORKSPACE`
+  says, and a `type=bind` entry of `DEVVM_MOUNTS` stops `create` naming it (volumes are
+  kept); `create` prints "shares no folder with the host, since it is an agent machine".
+  No git identity from `create`. `devvm ssh -A` is refused whatever
+  `DEVVM_SSH_FORWARD_AGENT` says. `destroy` removes the host key, and `create` removes a
+  host key left by an earlier VM of the name before it makes its own (issue 7: with the
+  key kept, a machine made again cannot be told from the old one). The hints after
+  `create` name `setup-dev`, say that no git identity and no Claude token were placed,
+  and name no `claude`.
 
 ### cloud-init
 
@@ -272,8 +325,8 @@ that!").
   in the configuration beats `-o ForwardAgent=no`, so every connection (`vm_ssh`,
   `vm_git`) asks `ssh -G` first, once per run for the same arguments; only `no` passes
   without the site's line, `yes` means `-A`, any other value is refused, naming the line.
-  `-V` and `-Q` print no configuration and are told so. Into an agent machine (d7) `-A`
-  is refused whatever the line says; until d7 exists, `vm_is_agent_machine` answers no.
+  `-V` and `-Q` print no configuration and are told so. Into an agent machine (section
+  "Agent machines") `-A` is refused whatever the line says.
   Port forwardings are not touched (the README documents `-L`); a Unix-socket forward
   (`-R /tmp/a.sock:$SSH_AUTH_SOCK`) does what `-A` does and is not refused: documented,
   not guarded [owner, 2026-12-03]. devvm guards its own connections only; a person's own

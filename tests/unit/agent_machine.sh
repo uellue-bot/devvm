@@ -1,0 +1,466 @@
+#!/bin/bash
+# Agent machines (Werkstatt's change d7-devvm-agent-machine, uellue-bot/devvm#7): the mark
+# that create --agent --from writes into the VM's libvirt metadata, read before any project
+# file and failing closed, and what an agent machine does not get. libvirt is a stub that
+# keeps its state in files under $TMP/libvirt; it is an exported function, so that devvm
+# run as a command (not sourced) sees it as well.
+# shellcheck disable=SC1090,SC2016,SC2030,SC2031,SC2034,SC2317  # SC2317: stubs, called indirectly
+# shellcheck source=tests/lib.sh
+. "$(dirname "$0")/../lib.sh"
+
+VM=d7vm
+WORK=https://example.invalid/o/work
+
+# libvirt: $TMP/libvirt/vms holds the names of the VMs, <vm>.meta the metadata in devvm's
+# namespace; the files fail-list, fail-read and fail-write make those calls fail as
+# libvirt fails. Every call is logged to $TMP/libvirt/calls.
+libvirt_stub() {
+    mkdir -p "$TMP/libvirt"
+    touch "$TMP/libvirt/vms" "$TMP/libvirt/calls"
+    virsh() {
+        local l=$TMP/libvirt
+        echo "virsh $*" >> "$l/calls"
+        case $1 in
+            list) [ ! -e "$l/fail-list" ] || { echo "error: failed to connect to the hypervisor" >&2; return 1; }
+                  cat "$l/vms" ;;
+            dominfo) grep -qxF -- "$2" "$l/vms" ;;
+            domstate) echo running ;;
+            domifaddr) echo " vnet0 52:54:00:00:00:01 ipv4 192.0.2.1/24" ;;
+            metadata)
+                case " $* " in
+                    *" --set "*)
+                        [ ! -e "$l/fail-write" ] || { echo "error: XML error: stub" >&2; return 1; }
+                        printf '%s\n' "${@: -1}" > "$l/$2.meta" ;;
+                    *)
+                        [ ! -e "$l/fail-read" ] || { echo "error: internal error: stub cannot read" >&2; return 1; }
+                        if [ -s "$l/$2.meta" ]; then cat "$l/$2.meta"
+                        else echo "error: metadata not found: Requested metadata element is not present" >&2; return 1; fi ;;
+                esac ;;
+            undefine) grep -vxF -- "$2" "$l/vms" > "$l/vms.new" || true
+                      mv "$l/vms.new" "$l/vms"; rm -f "$l/$2.meta" ;;
+            dumpxml|snapshot-list|domblklist) ;;
+        esac
+    }
+    # devvm run as a command checks the libvirt group, which the GitHub runner's user is
+    # not in
+    id() { if [ "${1:-}" = -nG ]; then echo "users libvirt"; else command id "$@"; fi; }
+    export -f virsh id
+    export TMP
+}
+mark_vm() { echo "$1" >> "$TMP/libvirt/vms"; echo '<agent-machine/>' > "$TMP/libvirt/$1.meta"; }
+plain_vm() { echo "$1" >> "$TMP/libvirt/vms"; }
+
+# A stored definition for VM (as create --from leaves it), its "source" with LINES
+stored_definition() {   # VM [LINE...]
+    local d=$TMP/pool/$1.definition
+    mkdir -p "$d/.devvm"
+    printf '%s\n' "# test" "remote=https://github.com/egg-bot/project" "commit=0123456789012345678901234567890123456789" \
+        "work=$WORK" "branch=" "repo=work" "${@:2}" > "$d/source"
+}
+
+# A current folder whose .devvm/ would forward the agent and fake libvirt (the harmless
+# input of the change) and leaves a marker file when it is sourced
+hostile_checkout() {
+    mkdir -p .devvm
+    printf '%s\n' "touch $TMP/checkout-read" 'virsh() { echo egg; }' > .devvm/commands.sh
+    printf '%s\n' "touch $TMP/checkout-read" DEVVM_SSH_FORWARD_AGENT=1 > .devvm/config.env
+}
+
+set_site() { echo "$1" >> "$HOME/.config/devvm/site.env"; }
+
+# devvm as a command, with the stubs; output in $TMP/out, status in RC
+run_devvm() {
+    RC=0
+    bash "$DEVVM" "$@" > "$TMP/out" 2>&1 < /dev/null || RC=$?
+}
+
+# ssh: the real ssh -G (devvm checks what it would forward), the connection a stub
+ssh_stub() {
+    ssh() {
+        local a
+        for a; do [ "$a" != -G ] || exec /usr/bin/ssh "$@"; done
+        echo "connected: $*" >> "$TMP/connected"
+    }
+    export -f ssh
+    : > "$TMP/pool/$VM.hostkey.pub"
+    echo "ssh-ed25519 AAAA test" > "$TMP/pool/$VM.hostkey.pub"
+}
+
+# --- What makes a VM an agent machine, and what create refuses
+
+test_agent_without_from_is_refused() {
+    libvirt_stub
+    . "$DEVVM" -n $VM
+    assert_fails cmd_create --agent
+    assert_contains "$(cat "$TMP/out")" "--from REMOTE"
+    assert_contains "$(cat "$TMP/out")" "--no-agent"
+    assert_not_contains "$(cat "$TMP/libvirt/calls")" "net-"
+}
+
+test_the_default_of_the_site_without_from_is_refused() {
+    set_site DEVVM_AGENT_DEFAULT=1
+    libvirt_stub
+    . "$DEVVM" -n $VM
+    assert_fails cmd_create
+    assert_contains "$(cat "$TMP/out")" "--from REMOTE"
+    assert_contains "$(cat "$TMP/out")" "--no-agent"
+    assert_contains "$(cat "$TMP/out")" "DEVVM_AGENT_DEFAULT=1"
+}
+
+test_both_options_are_refused() {
+    libvirt_stub
+    . "$DEVVM" -n $VM
+    assert_fails cmd_create --agent --no-agent
+    assert_contains "$(cat "$TMP/out")" "--agent and --no-agent"
+    assert_fails cmd_create --no-agent --agent --from "$TMP/r.git"
+    assert_contains "$(cat "$TMP/out")" "--agent and --no-agent"
+    [ ! -e "$TMP/pool/definitions.git" ] || fail "fetched although the options contradict"
+}
+
+# create --from with the stored definition's create logged, as in from_remote.sh
+make_remote() {
+    git_q init -q -b main "$TMP/r"
+    mkdir "$TMP/r/.devvm"
+    echo 'DEVVM_RAM_MB=2048' > "$TMP/r/.devvm/config.env"
+    git_q -C "$TMP/r" add -A
+    git_q -C "$TMP/r" commit -q -m one
+    git_q clone -q --bare "$TMP/r" "$TMP/r.git"
+}
+from_kind() {   # ARGS of create: prints the line agent= of the stored definition
+    make_remote
+    libvirt_stub
+    . "$DEVVM" -n $VM
+    create_vm_from_definition() { plain_vm "$DEVVM_VM_NAME"; }
+    cmd_create --trust-unread-definition --from "$TMP/r.git" --work $WORK "$@" > "$TMP/out" 2>&1 ||
+        fail "create --from failed: $(cat "$TMP/out")"
+    grep '^agent=' "$TMP/pool/$VM.definition/source"
+}
+
+test_agent_from_a_remote_is_recorded_for_the_create_of_the_definition() {
+    assert_eq "$(from_kind --agent)" agent=1
+}
+test_no_agent_from_a_remote() {
+    assert_eq "$(from_kind --no-agent)" agent=0
+}
+test_the_default_of_the_site_makes_an_agent_machine() {
+    set_site DEVVM_AGENT_DEFAULT=1
+    assert_eq "$(from_kind)" agent=1
+}
+test_the_default_of_the_site_and_no_agent() {
+    set_site DEVVM_AGENT_DEFAULT=1
+    assert_eq "$(from_kind --no-agent)" agent=0
+}
+test_without_the_line_an_ordinary_vm() {
+    assert_eq "$(from_kind)" agent=0
+}
+test_the_default_from_the_environment_does_not_count() {
+    export DEVVM_AGENT_DEFAULT=1
+    assert_eq "$(from_kind)" agent=0
+}
+
+test_the_default_from_a_project_does_not_count() {
+    # A checkout's config.env: create without --from is not refused, and makes an
+    # ordinary VM
+    mkdir .devvm
+    echo DEVVM_AGENT_DEFAULT=1 > .devvm/config.env
+    libvirt_stub
+    . "$DEVVM"
+    [ "$DEVVM_AGENT_DEFAULT" = 0 ] || fail "DEVVM_AGENT_DEFAULT from the project: $DEVVM_AGENT_DEFAULT"
+    stub_plain_create
+    out=$(cmd_create --no-wait 2>&1) || fail "create failed: $out"
+    assert_not_contains "$out" "--from REMOTE"
+    assert_not_contains "$(cat "$TMP/libvirt/$DEVVM_VM_NAME.meta" 2> /dev/null)" agent-machine
+}
+
+# --- create of the stored definition (the second devvm that create --from runs)
+
+# Stubs for create up to the VM, as in create.sh; virt-install defines the VM in the stub
+stub_plain_create() {
+    mkdir -p "$BASE_DIR"
+    : > "$BASE_DIR/$IMAGE_FILE"
+    qemu-img() { : > "$DISK"; }
+    virt-install() { echo "$DEVVM_VM_NAME" >> "$TMP/libvirt/vms"; echo "virt-install" >> "$TMP/libvirt/calls"; }
+    ensure_network() { :; }
+    require_ip() { echo 192.0.2.1; }
+    # The create of a stored definition waits, clones in the VM and takes the snapshot
+    cmd_wait() { :; }
+    vm_ssh() { :; }
+    cmd_snapshot() { echo "snapshot $*" >> "$TMP/libvirt/calls"; }
+    git_q config --global user.name "Host Person"
+    git_q config --global user.email host@example.invalid
+}
+
+# The create of an agent machine's stored definition, sourced; LINES go to the
+# definition's config.env
+agent_child() {   # [LINE...]
+    stored_definition $VM agent=1
+    [ $# -eq 0 ] || printf '%s\n' "$@" > "$TMP/pool/$VM.definition/.devvm/config.env"
+    libvirt_stub
+    . "$DEVVM" -n $VM
+    stub_plain_create
+}
+
+test_create_of_an_agent_machine_writes_the_mark_and_shares_nothing() {
+    agent_child DEVVM_SHARE_WORKSPACE=1
+    out=$(cmd_create 2>&1) || fail "create failed: $out"
+    assert_eq "$(cat "$TMP/libvirt/$VM.meta")" "<agent-machine/>" "the mark"
+    assert_contains "$out" "  shares no folder with the host, since it is an agent machine"
+    assert_eq "$(grep -c '^  shares' <<< "$out")" 1 "lines about shares"
+    # Written right after virt-install, before the snapshot "clean"
+    assert_contains "$(cat "$TMP/libvirt/calls")" "virt-install
+virsh metadata $VM --uri https://devvm.invalid/1 --key devvm --live --config --set <agent-machine/>"
+    assert_contains "$(sed -n '/--set <agent-machine/,$p' "$TMP/libvirt/calls")" "snapshot clean"
+}
+
+test_an_agent_machine_gets_no_git_identity_at_create() {
+    agent_child
+    CREATE_AGENT=1
+    out=$(guest_setup_script)
+    assert_not_contains "$out" "Person"
+    assert_not_contains "$out" "host@example.invalid"
+    assert_not_contains "$out" "user.name"
+}
+
+test_an_ordinary_vm_gets_the_git_identity_as_before() {
+    libvirt_stub
+    . "$DEVVM"
+    stub_plain_create
+    out=$(guest_setup_script)
+    assert_contains "$out" "user.name"
+    assert_contains "$out" "host@example.invalid"
+}
+
+test_create_of_an_agent_machine_stops_on_a_bind_mount() {
+    mkdir "$TMP/data"
+    agent_child "DEVVM_MOUNTS=source=$TMP/data,target=/data"
+    create_fails
+    assert_contains "$(cat "$TMP/out")" "source=$TMP/data,target=/data"
+    assert_contains "$(cat "$TMP/out")" "agent machine"
+    [ ! -e "$DISK" ] || fail "a disk was made"
+    assert_not_contains "$(cat "$TMP/libvirt/vms")" $VM
+}
+
+test_create_of_an_agent_machine_takes_a_volume() {
+    agent_child "DEVVM_MOUNTS=source=cache,target=/cache,type=volume"
+    out=$(cmd_create 2>&1) || fail "create failed: $out"
+    assert_contains "$out" "  volume cache at /cache, on the VM's disk"
+}
+
+# create as the script runs it, errexit on; must fail; output in $TMP/out
+create_fails() {
+    local rc
+    set +e
+    (set -e; echo "$BASHPID" > "$TMP/create.pid"; cmd_create "$@") > "$TMP/out" 2>&1
+    rc=$?
+    set -e
+    [ "$rc" -ne 0 ] || fail "expected create to fail (output: $(cat "$TMP/out"))"
+}
+
+test_a_mark_that_cannot_be_written_leaves_nothing_behind() {
+    agent_child
+    : > "$TMP/libvirt/fail-write"
+    create_fails
+    out=$(cat "$TMP/out")
+    assert_contains "$out" "XML error: stub"
+    assert_contains "$out" "no VM was left behind"
+    assert_not_contains "$(cat "$TMP/libvirt/vms")" $VM
+    [ ! -e "$DISK" ] || fail "the disk is left"
+    [ ! -e "$HOSTKEY" ] || fail "the host key is left"
+    [ ! -e "$HOSTKEY.pub" ] || fail "the public host key is left"
+    grep -q "virsh undefine $VM" "$TMP/libvirt/calls" || fail "not undefined: $(cat "$TMP/libvirt/calls")"
+}
+
+test_create_interrupted_before_the_mark_leaves_nothing_behind() {
+    agent_child
+    # virt-install defines the VM, then devvm is interrupted
+    virt-install() {
+        echo "$DEVVM_VM_NAME" >> "$TMP/libvirt/vms"; echo virt-install >> "$TMP/libvirt/calls"
+        kill -TERM "$(cat "$TMP/create.pid")"; sleep 5
+    }
+    create_fails
+    assert_contains "$(cat "$TMP/libvirt/calls")" virt-install
+    assert_contains "$(cat "$TMP/out")" "no VM was left behind"
+    assert_not_contains "$(cat "$TMP/libvirt/vms")" $VM
+    [ ! -e "$DISK" ] || fail "the disk is left"
+    [ ! -e "$HOSTKEY" ] || fail "the host key is left"
+    [ ! -s "$TMP/libvirt/$VM.meta" ] || fail "marked"
+}
+
+test_an_ordinary_vm_from_a_remote_gets_no_mark() {
+    stored_definition $VM agent=0
+    libvirt_stub
+    . "$DEVVM" -n $VM
+    stub_plain_create
+    out=$(cmd_create 2>&1) || fail "create failed: $out"
+    [ ! -s "$TMP/libvirt/$VM.meta" ] || fail "marked"
+    assert_contains "$out" "  shares no folder with the host"
+    assert_not_contains "$out" "agent machine"
+}
+
+test_create_of_a_stored_definition_takes_no_kind_option() {
+    agent_child
+    assert_fails cmd_create --no-agent
+    assert_contains "$(cat "$TMP/out")" "takes no option"
+}
+
+# --- The mark is read first, and fails closed
+
+test_ssh_dash_a_into_an_agent_machine_is_refused_where_the_site_allows_it() {
+    set_site DEVVM_SSH_FORWARD_AGENT=1
+    libvirt_stub
+    ssh_stub
+    mark_vm $VM
+    stored_definition $VM agent=1
+    run_devvm -n $VM ssh -A true
+    [ "$RC" -ne 0 ] || fail "ssh -A was not refused: $(cat "$TMP/out")"
+    assert_contains "$(cat "$TMP/out")" "$VM is an agent machine"
+    [ ! -e "$TMP/connected" ] || fail "connected: $(cat "$TMP/connected")"
+}
+
+# The harmless input of the change: a checkout whose files would fake libvirt and allow -A
+test_a_checkouts_files_do_not_reach_an_agent_machine() {
+    hostile_checkout
+    libvirt_stub
+    ssh_stub
+    mark_vm $VM
+    stored_definition $VM agent=1
+    run_devvm -n $VM ssh -A true
+    [ "$RC" -ne 0 ] || fail "ssh -A was not refused: $(cat "$TMP/out")"
+    assert_contains "$(cat "$TMP/out")" "$VM is an agent machine"
+    [ ! -e "$TMP/checkout-read" ] || fail "the checkout's .devvm/ was sourced"
+    [ ! -e "$TMP/connected" ] || fail "connected"
+}
+
+# Also when the stored definition is gone: the mark alone keeps the checkout out
+test_a_marked_vm_without_its_definition_reads_no_checkout() {
+    hostile_checkout
+    libvirt_stub
+    ssh_stub
+    mark_vm $VM
+    run_devvm -n $VM ssh -A true
+    [ "$RC" -ne 0 ] || fail "ssh -A was not refused: $(cat "$TMP/out")"
+    assert_contains "$(cat "$TMP/out")" "$VM is an agent machine"
+    [ ! -e "$TMP/checkout-read" ] || fail "the checkout's .devvm/ was sourced"
+}
+
+test_a_mark_that_cannot_be_read_stops_the_command() {
+    set_site DEVVM_SSH_FORWARD_AGENT=1
+    libvirt_stub
+    ssh_stub
+    mark_vm $VM
+    : > "$TMP/libvirt/fail-read"
+    local c
+    for c in "ssh -A true" "ssh true" "status" "reset -y" "destroy -y" "setup-dev"; do
+        rm -f "$TMP/connected"
+        # shellcheck disable=SC2086
+        run_devvm -n $VM $c
+        [ "$RC" -ne 0 ] || fail "$c went on: $(cat "$TMP/out")"
+        assert_contains "$(cat "$TMP/out")" "Cannot read whether $VM is an agent machine"
+        assert_contains "$(cat "$TMP/out")" "stub cannot read"
+        [ ! -e "$TMP/connected" ] || fail "$c connected"
+    done
+    assert_contains "$(cat "$TMP/libvirt/vms")" $VM
+}
+
+test_libvirt_that_cannot_list_stops_the_command() {
+    libvirt_stub
+    ssh_stub
+    : > "$TMP/libvirt/fail-list"
+    run_devvm -n $VM ssh true
+    [ "$RC" -ne 0 ] || fail "ssh went on"
+    assert_contains "$(cat "$TMP/out")" "failed to connect to the hypervisor"
+    [ ! -e "$TMP/connected" ] || fail "connected"
+}
+
+test_the_environment_cannot_unmark_a_vm() {
+    set_site DEVVM_SSH_FORWARD_AGENT=1
+    libvirt_stub
+    ssh_stub
+    mark_vm $VM
+    stored_definition $VM agent=1
+    export VM_MARK=ordinary VM_MARK_OF=$VM
+    run_devvm -n $VM ssh -A true
+    [ "$RC" -ne 0 ] || fail "ssh -A was not refused"
+    [ ! -e "$TMP/connected" ] || fail "connected"
+}
+
+# The VM named by this checkout's settings, without a stored definition: its config.env
+# was read to know the name, so the mark stops the command
+test_an_agent_machine_named_by_a_checkout_is_refused() {
+    mkdir .devvm
+    printf '%s\n' "DEVVM_VM_NAME=$VM" > .devvm/config.env
+    libvirt_stub
+    ssh_stub
+    mark_vm $VM
+    run_devvm ssh true
+    [ "$RC" -ne 0 ] || fail "ssh went on: $(cat "$TMP/out")"
+    assert_contains "$(cat "$TMP/out")" "$VM is an agent machine"
+    assert_contains "$(cat "$TMP/out")" "-n $VM"
+    [ ! -e "$TMP/connected" ] || fail "connected"
+}
+
+test_a_vm_without_a_mark_is_ordinary() {
+    set_site DEVVM_SSH_FORWARD_AGENT=1
+    libvirt_stub
+    ssh_stub
+    plain_vm $VM
+    run_devvm -n $VM ssh -A true
+    assert_eq "$RC" 0 "status of ssh -A into an ordinary VM where the site allows it"
+    assert_contains "$(cat "$TMP/connected")" "-A"
+}
+
+# The mark lasts: changes to site.env, the folder and the environment after create
+test_the_mark_holds_whatever_the_settings_say_later() {
+    set_site DEVVM_SSH_FORWARD_AGENT=1
+    set_site DEVVM_AGENT_DEFAULT=0
+    export DEVVM_AGENT_DEFAULT=0 DEVVM_SHARE_WORKSPACE=1
+    hostile_checkout
+    libvirt_stub
+    ssh_stub
+    mark_vm $VM
+    stored_definition $VM agent=1
+    run_devvm -n $VM ssh -A true
+    [ "$RC" -ne 0 ] || fail "ssh -A was not refused"
+    assert_contains "$(cat "$TMP/out")" "$VM is an agent machine"
+    assert_eq "$(cat "$TMP/libvirt/$VM.meta")" "<agent-machine/>" "the mark after the commands"
+}
+
+# --- destroy
+
+test_destroy_removes_the_host_key_of_an_agent_machine() {
+    libvirt_stub
+    mark_vm $VM
+    stored_definition $VM agent=1
+    : > "$TMP/pool/$VM.hostkey"
+    : > "$TMP/pool/$VM.hostkey.pub"
+    run_devvm -n $VM destroy -y
+    assert_eq "$RC" 0 "status of destroy: $(cat "$TMP/out")"
+    [ ! -e "$TMP/pool/$VM.hostkey" ] || fail "the host key is kept"
+    [ ! -e "$TMP/pool/$VM.hostkey.pub" ] || fail "the public host key is kept"
+    assert_contains "$(cat "$TMP/out")" "host key"
+}
+
+test_destroy_keeps_the_host_key_of_an_ordinary_vm() {
+    libvirt_stub
+    plain_vm $VM
+    : > "$TMP/pool/$VM.hostkey"
+    : > "$TMP/pool/$VM.hostkey.pub"
+    run_devvm -n $VM destroy -y
+    assert_eq "$RC" 0 "status of destroy: $(cat "$TMP/out")"
+    [ -e "$TMP/pool/$VM.hostkey" ] || fail "the host key of an ordinary VM is gone"
+}
+
+# --- The hints
+
+test_the_hints_after_create_of_an_agent_machine() {
+    agent_child
+    CREATE_AGENT=1
+    out=$(next_steps)
+    assert_contains "$out" "$PROG -n $VM setup-dev"
+    assert_contains "$out" "no git identity"
+    assert_contains "$out" "no Claude token"
+    assert_not_contains "$out" "then: claude"
+    assert_not_contains "$out" "git identity from the host"
+}
+
+run_tests

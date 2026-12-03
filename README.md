@@ -284,7 +284,7 @@ line; change it to `no` or limit it to other hosts. `devvm ssh -X`, `-Y` and
 `-A` are refused; to allow `-A` on this workstation, add the line
 `DEVVM_SSH_FORWARD_AGENT=1` to `~/.config/devvm/site.env` (a project's `config.env` or
 the environment do not count). `devvm ssh -A` then forwards, with a warning; a plain
-`devvm ssh` still does not. Port forwardings (`-L`, `-R`, and such lines in your
+`devvm ssh` still does not, and an agent machine (below) never gets one. Port forwardings (`-L`, `-R`, and such lines in your
 `~/.ssh/config`) are left as they are: a `RemoteForward` there still gives a VM a way
 to a port of your workstation, and forwarding a Unix socket
 (`devvm ssh -R /tmp/a.sock:$SSH_AUTH_SOCK`) does what `-A` does and is not refused, so
@@ -369,6 +369,50 @@ error.
 What the question does not protect against: a definition trusted without reading it
 (`--trust-unread-definition`, or a quick `y`), and whoever can write the answers file or
 the pool. The `.devvm/` of a checkout runs unasked, as before.
+
+## Agent machines
+
+An agent machine is a VM in which a coding agent works with `sudo`, and which holds
+nothing of yours: no folder of this workstation, no forwarded SSH agent, no git identity
+and no shared Claude token. It is made from a remote, never from a checkout:
+
+```
+devvm -n agent-1 create --agent --from https://github.com/me/project
+```
+
+`create --agent` without `--from` stops before it makes anything; so does `create` with
+both `--agent` and `--no-agent`. `DEVVM_AGENT_DEFAULT=1` in `site.env` (`devvm setup`
+asks for it) makes `--agent` the default of `create --from`, and `create` without
+`--from` then stops and names `--no-agent`, which makes an ordinary VM. Only `site.env`
+counts for this line, not a project's `config.env` or the environment.
+
+What an agent machine is, is decided once: `create` writes a mark into the VM's libvirt
+metadata on this workstation, where nothing in the VM reaches it, before the snapshot
+`clean`, so `reset` keeps it. Every later command reads the mark first, before any
+project file, and goes by it whatever `site.env`, the current folder or the environment
+say then; no option changes it. If the mark cannot be written, `create` removes the VM,
+its disk and its host key, and says that no VM was left behind; this also happens when
+`create` is interrupted before the mark is written. If libvirt cannot say whether a VM is
+marked, the command stops instead of treating it as an ordinary VM.
+
+For an agent machine:
+
+- `create` shares no folder, whatever `DEVVM_SHARE_WORKSPACE` says, and stops on a
+  `type=bind` entry of `DEVVM_MOUNTS`, naming it (volumes are fine); it prints that the
+  VM shares no folder with the host because it is an agent machine.
+- `create` copies no git identity into the VM.
+- `devvm ssh -A` is refused, also where `DEVVM_SSH_FORWARD_AGENT=1` allows it for other
+  VMs.
+- No command reads the current folder's `.devvm/`: only the definition stored for the
+  VM (see "A VM from a remote"). A checkout whose settings or branch name an agent machine
+  is told to address it with `-n`.
+- `destroy` also removes the VM's host key, so that a machine made again under the same
+  name gets a new one; `create` never takes a host key left by an earlier VM of that
+  name.
+
+What the mark does not hold against: the stored definition is shell code that runs in
+devvm on this workstation and can do anything there; the guard is the question of
+`create --from` about its content.
 
 ## Development with Claude Code
 
