@@ -284,9 +284,12 @@ devvm -n sandbox-2 create --from https://github.com/me/project --commit v1.2 \
 
 - `--from REMOTE` names where the VM's definition comes from: the `.devvm/` folder of
   the remote's default branch, or of `--commit REV` (a commit id, branch or tag).
-- `--work REMOTE` and `--branch BRANCH` name what the VM clones into `~/<repository
-  name>`, after its provisioning and before the snapshot `clean`; without `--work`, the
-  remote of `--from`. devvm gives them to no git command on this workstation. The clone
+- `--work REMOTE` and `--branch BRANCH` name what the VM clones, after its provisioning
+  and before the snapshot `clean`; without `--work`, the remote of `--from`, and without
+  `--branch`, its default branch. The checkout is in the VM user's home folder, named
+  after the last part of the work remote without `.git`: for the second example above
+  `/home/dev/project-fork` (`dev` is the default `DEVVM_VM_USER`). `status` names it.
+  `--branch` chooses the work branch only; the definition comes from `--commit`. devvm gives them to no git command on this workstation. The clone
   runs without credentials; a private work remote fails there, and `create` then says
   that the VM is ready without a checkout and prints the clone command to run in the VM
   once it has credentials.
