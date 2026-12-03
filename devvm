@@ -1444,6 +1444,14 @@ remote_owner() {   # REMOTE (checked)
     esac
     host=${host%%:*}
     path=${path#/}
+    # GitHub, and maybe another host, resolves . and .. in a path: then the first part
+    # need not be the owner
+    case /$path/ in
+        */./*|*/../*|*//*)
+            echo "Owner:      cannot tell: the address has a part . or .. (or an empty one), which $host may resolve"
+            echo "            to another repository than its first part names"
+            return ;;
+    esac
     owner=${path%%/*}
     if [ "${host,,}" != github.com ]; then
         echo "Owner:      $owner on $host, as far as the address shows"

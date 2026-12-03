@@ -506,6 +506,24 @@ test_owner_of_the_address() {
     assert_not_contains "$out" agent
 }
 
+# GitHub resolves . and .. in a path: the first part of such an address need not be the
+# owner, so devvm cannot tell, and names no owner
+test_owner_of_an_address_with_a_dot_part_cannot_be_told() {
+    . "$DEVVM" -n $VM
+    DEVVM_AGENT_ACCOUNT=uellue-bot
+    local r
+    for r in https://github.com/x/../uellue-bot/sandbox https://github.com/./uellue-bot/sandbox \
+             ssh://git@github.com/x/../uellue-bot/sandbox git@github.com:x/../uellue-bot/sandbox \
+             https://github.com/uellue-bot/../x/sandbox https://github.com/uellue-bot/sandbox/.. \
+             https://gitlab.example.org/x/../uellue-bot/sandbox; do
+        out=$(remote_owner "$r")
+        assert_contains "$out" "Owner:      cannot tell"
+        assert_not_contains "$out" "Owner:      x"
+        assert_not_contains "$out" "Owner:      uellue-bot"
+        assert_not_contains "$out" "agent account"
+    done
+}
+
 # The question for the bot's fork, with the fetch from a GitHub address played by a
 # local remote
 test_question_for_the_agent_accounts_fork() {

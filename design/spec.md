@@ -169,8 +169,9 @@ d3-create-from-remote, whose design gives each decision its source]:
    the NUL, which a "yes" then ran (review of the code, F3, reproduced); the difference
    is shown with `--text` as well.
 4. Print remote, owner (from the address: a GitHub account, "as far as the address
-   shows" for another host, "a folder of this workstation" for a path; for the account
-   of `DEVVM_AGENT_ACCOUNT` what trusting it means) and commit, also when nothing is
+   shows" for another host, "a folder of this workstation" for a path, "cannot tell"
+   for a path with a part `.`, `..` or an empty one, which GitHub resolves; for the
+   account of `DEVVM_AGENT_ACCOUNT` what trusting it means) and commit, also when nothing is
    asked. Trusted means: a line of the answers file with this remote (a trailing `/` or
    `.git` ignored) and this tree id. Otherwise: `--trust-unread-definition` trusts it
    as "unread"; `-y` or no terminal stops, naming a terminal and
