@@ -433,6 +433,49 @@ test_out_an_archive_with_another_name() {
     [ -z "$(ls -A)" ] || fail "moved: $(ls -A)"
 }
 
+# tar's exit status counts on its own, also when tar says nothing
+test_out_a_failing_tar_that_says_nothing() {
+    . "$DEVVM"; stub_vm
+    tar() { if [ "$1" = -x ]; then command tar "$@" 2> /dev/null; else command tar "$@"; fi; }
+    printf 'not an archive\n' > "$TMP/answer.tar"
+    ANSWER=$TMP/answer.tar
+    assert_fails cmd_cp :report.md ./report.md
+    assert_contains "$(cat "$TMP/out")" "could not be copied out"
+    [ -z "$(ls -A)" ] || fail "written: $(ls -A)"
+}
+
+# Interrupted, by INT, TERM or QUIT: the new folder goes
+test_out_interrupted_leaves_no_folder() {
+    command -v setsid > /dev/null || skip "no setsid"
+    mkdir -p "$TMP/vm" "$TMP/w"
+    cat > "$TMP/slow.sh" <<EOF
+. "$DEVVM"
+require_vm() { :; }; vm_state() { echo running; }; vm_ip() { echo 192.0.2.1; }
+vm_ssh() { sleep 30; }
+cd "$TMP/w"
+cmd_cp :out ./x
+EOF
+    local sig pid
+    for sig in INT TERM QUIT; do
+        # A background job starts with INT and QUIT ignored, which bash cannot undo
+        setsid env --default-signal=INT,QUIT bash "$TMP/slow.sh" > /dev/null 2>&1 &
+        pid=$!
+        for _ in $(seq 50); do
+            [ -z "$(find "$TMP/w" -name '.devvm-cp.*')" ] || break
+            sleep 0.1
+        done
+        [ -n "$(find "$TMP/w" -name '.devvm-cp.*')" ] || fail "no new folder appeared"
+        kill "-$sig" -- "-$pid"
+        wait "$pid" || true
+        # devvm's own shell may end first; its subshell cleans up right after
+        for _ in $(seq 50); do
+            [ -n "$(find "$TMP/w" -name '.devvm-cp.*')" ] || break
+            sleep 0.1
+        done
+        [ -z "$(find "$TMP/w" -name '.devvm-cp.*')" ] || fail "SIG$sig left $(ls -A "$TMP/w")"
+    done
+}
+
 test_out_an_archive_with_two_entries() {
     . "$DEVVM"; stub_vm
     echo x > "$TMP/vm/report.md"; echo y > "$TMP/vm/extra"
@@ -595,6 +638,27 @@ test_out_a_link_higher_up_in_the_destination_is_followed() {
     echo f > "$TMP/vm/out/f"
     cmd_cp :out/. x/d/sub
     assert_eq "$(cat "$TMP/outside/sub/f")" f
+}
+
+# A hard link in the destination to a file outside is replaced, not written through
+test_out_a_hard_link_in_the_destination() {
+    . "$DEVVM"; stub_vm
+    victim
+    mkdir -p x "$TMP/vm/out"; ln "$TMP/outside/victim" x/h
+    echo new > "$TMP/vm/out/h"
+    cmd_cp :out/. ./x
+    assert_eq "$(cat x/h)" new
+    victim_unchanged
+}
+
+# A read-only file in the destination is replaced, as docker cp does (cp -a alone fails
+# on it; --remove-destination removes it first)
+test_out_a_read_only_file_is_replaced() {
+    . "$DEVVM"; stub_vm
+    mkdir -p x "$TMP/vm/out"; echo old > x/r; chmod 444 x/r
+    echo new > "$TMP/vm/out/r"
+    cmd_cp :out/. ./x
+    assert_eq "$(cat x/r)" new
 }
 
 test_out_an_honest_merge() {

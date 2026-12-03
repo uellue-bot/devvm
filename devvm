@@ -2065,7 +2065,7 @@ cmd_cp() {
     # In a subshell, so that the clean-up trap stays this command's
     (
         trap cp_cleanup EXIT
-        trap 'exit 1' INT TERM
+        trap 'exit 1' INT TERM QUIT HUP
         CP_TMP=$(mktemp -d)
         if [ -n "$from_vm" ]; then
             cp_out "${1#*:}" "$2"
