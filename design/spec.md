@@ -313,8 +313,10 @@ rules of `docker cp` (F14) [OpenSpec change d5-copy of uellue-bot/werkstatt].
   options hold; not `scp`, which follows links and has no `SRC/.` rule. A VM that is
   off, saved or paused is refused with `devvm ssh`'s message.
 - **Out of a VM** [owner, 2026-12-02, choice (a) of question d5-a; review of
-  2026-12-02, V14]: the stream is unpacked by the invoking user (never root, `as_user`),
-  without `tar -p`, so a setuid or setgid bit is not kept and the umask applies, into a
+  2026-12-02, V14]: the stream is unpacked by the invoking user (under `sudo` not root,
+  `as_user`), with `--no-same-owner --no-same-permissions`, so a setuid or setgid bit is
+  not kept and the umask applies, also where devvm runs as root itself (as root, tar
+  otherwise keeps both from the stream; review of 2026-12-03), into a
   new empty folder `.devvm-cp.XXXXXX` in the folder the copy writes into. Then, before
   anything is written to the destination, `cp` stops, names the entry and writes
   nothing, if: tar failed or warned (a leading `/` or a `..` in a member's name); the

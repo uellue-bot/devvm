@@ -316,6 +316,32 @@ test_out_a_setuid_bit_is_not_kept() {
     assert_eq "$(stat -c %a tool)" 755 "mode"
 }
 
+# tar keeps owner and mode from the stream when it runs as root, unless told not to
+test_out_tar_is_told_not_to_keep_owner_and_mode() {
+    . "$DEVVM"; stub_vm
+    tar() { [ "$1" != -x ] || echo "$*" >> "$TMP/tar-args"; command tar "$@"; }
+    echo x > "$TMP/vm/tool"
+    cmd_cp :tool ./tool
+    assert_contains "$(cat "$TMP/tar-args")" "--no-same-owner"
+    assert_contains "$(cat "$TMP/tar-args")" "--no-same-permissions"
+}
+
+test_out_as_root_a_setuid_bit_is_not_kept() {
+    unshare -r true 2> /dev/null || skip "no user namespaces (unshare -r)"
+    mkdir -p "$TMP/vm" "$TMP/w"
+    echo x > "$TMP/vm/tool"; chmod 4755 "$TMP/vm/tool"
+    cat > "$TMP/as-root.sh" <<EOF
+set -euo pipefail
+. "$DEVVM"
+require_vm() { :; }; vm_state() { echo running; }; vm_ip() { echo 192.0.2.1; }
+vm_ssh() { (cd "$TMP/vm" && bash -c "\$1"); }
+cd "$TMP/w"
+cmd_cp :tool ./tool
+EOF
+    unshare -r bash "$TMP/as-root.sh"
+    assert_eq "$(stat -c %a "$TMP/w/tool")" 755 "mode"
+}
+
 # ---- out of a VM: what the VM's archive holds
 
 # An archive of FILE in DIR under the member name NAME

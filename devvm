@@ -1875,13 +1875,15 @@ cp_out() {   # PATH (in the VM) DEST
     if [ -d "$dest" ]; then where=$dest; else where=$(dirname "$base"); fi
     [ -d "$where" ] || { echo "$PROG cp: the folder $where does not exist; cp does not create it" >&2; exit 1; }
 
-    # Unpacked by the invoking user, never root, into a new empty folder [d5, decision 3];
-    # without -p, so that a setuid or setgid bit is not kept
+    # Unpacked by the invoking user, never root under sudo, into a new empty folder [d5,
+    # decision 3]. Owner and mode are not taken from the stream, so that a setuid or setgid
+    # bit is not kept, also where devvm runs as root itself (review of 2026-12-03)
     CP_STAGE=$(as_user mktemp -d "$where/.devvm-cp.XXXXXX")
     entry=$name
     if [ "$contents" = 1 ]; then entry=c; as_user mkdir "$CP_STAGE/c"; fi
     if vm_ssh "bash -c $(printf %q "$CP_OUT_SCRIPT") devvm-cp $(printf '%q ' "$src" "$contents")" 2> "$CP_TMP/vm" |
-            as_user tar -x -C "$CP_STAGE${contents:+/c}" --warning=no-timestamp 2> "$CP_TMP/tar"; then
+            as_user tar -x -C "$CP_STAGE${contents:+/c}" --warning=no-timestamp \
+                --no-same-owner --no-same-permissions 2> "$CP_TMP/tar"; then
         :
     else
         ps=("${PIPESTATUS[@]}")
