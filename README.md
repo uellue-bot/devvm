@@ -513,11 +513,14 @@ For an agent machine:
   name.
 
 What holds against a project's files: a plain assignment in the stored definition or a
-checkout's `.devvm/` (`config.env`, `commands.sh`) cannot change the mark, where devvm
-reads it (`META_URI`, `DEVVM_LIBVIRT_URI`), or a line that counts from `site.env` alone
+checkout's `.devvm/` (`config.env`, `commands.sh`) cannot change the mark, its
+namespace (`META_URI`), or a line that counts from `site.env` alone
 (`DEVVM_SSH_FORWARD_AGENT`, `DEVVM_AGENT_*`, `DEVVM_ENROL_*`, the shared token's line);
 devvm stops with bash's "readonly variable" error instead, or, for the mark in
-`config.env`, does not use the value. What does not hold: such a file is shell code that runs in devvm on this
+`config.env`, does not use the value. `DEVVM_LIBVIRT_URI` in `config.env` does choose
+the libvirt: devvm reads the mark in that libvirt, refuses a VM that is marked there
+but not in the libvirt of `site.env` (or the reverse), and acts on that libvirt alone;
+`commands.sh` cannot change it. What does not hold: such a file is shell code that runs in devvm on this
 workstation and can do anything there, for example define its own `virsh`; the guard for
 the stored definition is the question of `create --from` about its content.
 
