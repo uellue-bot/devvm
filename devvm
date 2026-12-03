@@ -67,7 +67,9 @@ unset VM_MARK VM_MARK_OF
 # libvirt cannot answer stops devvm: a read that fails is not "ordinary" (decision 8d).
 vm_mark() {   # VM URI
     local names out
-    if ! names=$(LC_ALL=C LIBVIRT_DEFAULT_URI=$2 virsh list --all --name 2>&1); then
+    # -c names the libvirt: LIBVIRT_DEFAULT_URI is read-only after start-up, and -c beats
+    # any variable (tried with virsh uri, libvirt 11)
+    if ! names=$(LC_ALL=C virsh -c "$2" list --all --name 2>&1); then
         echo "Cannot ask libvirt ($2) which VMs exist, so devvm cannot tell whether $1 is an agent machine; nothing was done. libvirt said:" >&2
         printf '%s\n' "${names:0:1000}" | LC_ALL=C tr -c '\012\040-\176' '?' >&2
         exit 1
@@ -80,7 +82,7 @@ vm_mark() {   # VM URI
     # workspace, or nothing: libvirt 11.3.0 prints an empty line without the element).
     # Failure: an ordinary VM only with libvirt's own message for a missing element, the
     # whole of what it printed but blank lines.
-    if out=$(LC_ALL=C LIBVIRT_DEFAULT_URI=$2 virsh metadata "$1" --uri "$META_URI" 2>&1); then
+    if out=$(LC_ALL=C virsh -c "$2" metadata "$1" --uri "$META_URI" 2>&1); then
         if [ "$(grep -v '^[[:space:]]*$' <<< "$out")" = "<agent-machine/>" ]; then echo agent; return; fi
         case $out in *agent-machine*) ;; *) echo ordinary; return ;; esac
     fi

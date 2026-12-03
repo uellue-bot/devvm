@@ -28,6 +28,7 @@ stub_connection() {
     write_known_hosts() { :; }
     # libvirt, asked whether the VM is an agent machine: it lists the VM, without a mark
     virsh() {
+        [ "$1" != -c ] || shift 2   # the libvirt that devvm names
         case $1 in
             list) echo "$DEVVM_VM_NAME" ;;
             metadata) echo "error: metadata not found: Requested metadata element is not present" >&2; return 1 ;;
@@ -258,7 +259,7 @@ fresh_run_dash_a() {
     export TMP
     out=$(bash -c '. "$1"; PATH=$TMP/bin:$PATH
         require_vm() { :; }; require_ip() { echo 192.0.2.1; }; write_known_hosts() { :; }
-        virsh() { [ "$1" != list ] || echo "$DEVVM_VM_NAME"; [ "$1" != metadata ] || { echo "error: metadata not found: Requested metadata element is not present" >&2; return 1; }; }
+        virsh() { [ "$1" != -c ] || shift 2; [ "$1" != list ] || echo "$DEVVM_VM_NAME"; [ "$1" != metadata ] || { echo "error: metadata not found: Requested metadata element is not present" >&2; return 1; }; }
         cmd_ssh -A true' _ "$DEVVM" 2>&1) && fail "allowed: $out"
     assert_contains "$out" "${2:-ssh -A is refused}"
 }
@@ -288,6 +289,7 @@ test_dash_a_into_an_agent_machine_is_refused_even_where_it_is_allowed() {
     stub_connection
     # libvirt holds the mark of an agent machine for this VM (d7: create --agent --from)
     virsh() {
+        [ "$1" != -c ] || shift 2
         case $1 in
             list) echo "$DEVVM_VM_NAME" ;;
             metadata) echo "<agent-machine/>" ;;

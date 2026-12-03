@@ -45,6 +45,7 @@ remote_commit() {   # NAME MESSAGE [FILE LINE]
 stub_from() {
     : > "$TMP/calls"
     virsh() {
+        [ "$1" != -c ] || shift 2   # the libvirt that devvm names
         echo "virsh $*" >> "$TMP/calls"
         case "$1" in
             dominfo) return 1 ;;
@@ -330,7 +331,7 @@ test_a_vm_that_was_not_made_leaves_no_definition() {
     create_fails --trust-unread-definition --from "$TMP/r.git" --work $WORK
     [ ! -e "$(definition)" ] || fail "definition left without a VM"
     # When libvirt cannot say whether the VM exists, the definition stays
-    virsh() { case "$1" in dominfo|list) return 1 ;; esac; }
+    virsh() { [ "$1" != -c ] || shift 2; case "$1" in dominfo|list) return 1 ;; esac; }
     create_fails --trust-unread-definition --from "$TMP/r.git" --work $WORK
     [ -e "$(definition)" ] || fail "definition removed although libvirt could not say"
 }

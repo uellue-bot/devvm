@@ -18,9 +18,14 @@ libvirt_stub() {
     mkdir -p "$TMP/libvirt/session"
     touch "$TMP/libvirt/vms" "$TMP/libvirt/session/vms" "$TMP/libvirt/calls"
     virsh() {
-        local l=$TMP/libvirt
-        # A second libvirt, qemu:///session, keeps its state in session/
-        [ "${LIBVIRT_DEFAULT_URI:-}" != qemu:///session ] || l=$TMP/libvirt/session
+        local l=$TMP/libvirt uri
+        # The libvirt as virsh 11 chooses it (tried with virsh uri): -c, then
+        # VIRSH_DEFAULT_CONNECT_URI, then LIBVIRT_DEFAULT_URI. A second libvirt,
+        # qemu:///session, keeps its state in session/; uris logs the choice of each call.
+        uri=${VIRSH_DEFAULT_CONNECT_URI:-${LIBVIRT_DEFAULT_URI:-}}
+        if [ "$1" = -c ]; then uri=$2; shift 2; fi
+        echo "$uri" >> "$TMP/libvirt/uris"
+        [ "$uri" != qemu:///session ] || l=$TMP/libvirt/session
         echo "virsh $*" >> "$TMP/libvirt/calls"
         case $1 in
             list) [ ! -e "$l/fail-list" ] || { echo "error: failed to connect to the hypervisor" >&2; return 1; }
@@ -541,6 +546,17 @@ test_the_stored_definition_cannot_assign_the_mark() {
     [ "$RC" -ne 0 ] || fail "ssh -A went on: $(cat "$TMP/out")"
     assert_contains "$(cat "$TMP/out")" "VM_MARK: readonly variable"
     [ ! -e "$TMP/connected" ] || fail "connected: $(cat "$TMP/connected")"
+}
+
+# The read of the mark names its libvirt with -c: after start-up LIBVIRT_DEFAULT_URI is
+# read-only, and an assignment in front of virsh printed bash's error (review of
+# 2026-12-03: create --agent printed "readonly variable" twice)
+test_the_mark_is_read_while_the_libvirt_is_read_only() {
+    libvirt_stub
+    mark_vm $VM
+    . "$DEVVM" -n $VM
+    out=$(readonly LIBVIRT_DEFAULT_URI; vm_mark $VM qemu:///system 2>&1)
+    assert_eq "$out" agent "the mark, and nothing else"
 }
 
 # What decides the reads of the mark is read-only before the project's file: here the

@@ -74,6 +74,7 @@ load() {
 }
 stubs() {
     virsh() {
+        [ "$1" != -c ] || shift 2   # the libvirt that devvm names
         case $1 in
             list) echo "$VM" ;;
             metadata) if [ -n "$MARK" ]; then echo "$MARK"; else echo "error: metadata not found: Requested metadata element is not present" >&2; return 1; fi ;;
