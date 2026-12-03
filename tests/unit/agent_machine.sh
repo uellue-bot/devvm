@@ -22,6 +22,7 @@ libvirt_stub() {
         echo "virsh $*" >> "$l/calls"
         case $1 in
             list) [ ! -e "$l/fail-list" ] || { echo "error: failed to connect to the hypervisor" >&2; return 1; }
+                  [ ! -e "$l/fail-list-once" ] || { rm "$l/fail-list-once"; echo "error: failed to connect to the hypervisor" >&2; return 1; }
                   cat "$l/vms" ;;
             dominfo) grep -qxF -- "$2" "$l/vms" ;;
             domstate) echo running ;;
@@ -46,7 +47,12 @@ libvirt_stub() {
     # devvm run as a command checks the libvirt group, which the GitHub runner's user is
     # not in
     id() { if [ "${1:-}" = -nG ]; then echo "users libvirt"; else command id "$@"; fi; }
-    export -f virsh id
+    # No test of this file reaches the real virt-install or downloads the base image, also
+    # when a guard in front of them is gone: such a test stops there and fails instead
+    # (exit, not return: assert_fails runs the command without errexit)
+    virt-install() { echo "unit test: the real virt-install was reached" >&2; exit 97; }
+    curl() { echo "unit test: a download was reached: $*" >&2; exit 97; }
+    export -f virsh id virt-install curl
     export TMP
 }
 mark_vm() { echo "$1" >> "$TMP/libvirt/vms"; echo '<agent-machine/>' > "$TMP/libvirt/$1.meta"; }
@@ -431,14 +437,19 @@ test_libvirts_message_for_no_element_is_an_ordinary_vm() {
     assert_contains "$(cat "$TMP/connected")" "-A"
 }
 
+# A list that fails is not "no VMs": the marked VM is not taken for one that does not
+# exist. The list fails once, at the read of the mark; libvirt answers again after it.
 test_libvirt_that_cannot_list_stops_the_command() {
+    set_site DEVVM_SSH_FORWARD_AGENT=1
     libvirt_stub
     ssh_stub
-    : > "$TMP/libvirt/fail-list"
-    run_devvm -n $VM ssh true
+    mark_vm $VM
+    : > "$TMP/libvirt/fail-list-once"
+    run_devvm -n $VM ssh -A true
     [ "$RC" -ne 0 ] || fail "ssh went on"
+    assert_contains "$(cat "$TMP/out")" "Cannot ask libvirt"
     assert_contains "$(cat "$TMP/out")" "failed to connect to the hypervisor"
-    [ ! -e "$TMP/connected" ] || fail "connected"
+    [ ! -e "$TMP/connected" ] || fail "connected: $(cat "$TMP/connected")"
 }
 
 test_the_environment_cannot_unmark_a_vm() {
