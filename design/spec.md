@@ -225,9 +225,12 @@ decision its source; the principal's answers 74 and 76 there]
   shared workspace), `--live --config`, right after `virt-install` and before `wait` and
   the snapshot `clean`, and reads it back. From the host key until then, the `EXIT` trap
   (also run on INT, TERM, HUP) removes the VM, its disk, its host key and `known_hosts`,
-  and says whether no VM was left behind. A `SIGKILL` in that window cannot be caught; the
-  VM is then left without a mark, as an ordinary VM, and the message says nothing.
-  Nothing writes the mark again; `undefine` at `destroy` removes it with the VM; the
+  and says whether no VM was left behind. A `SIGKILL` in that window cannot be caught,
+  and the trap may fail to remove the VM. The intent is written first: the stored
+  definition's `agent=1` is in place before `virt-install` starts. At start-up, a VM
+  whose stored definition says `agent=1` but which has no mark allows only `status`
+  (which says so) and `destroy` (which removes it with its host key); every other
+  command stops and names `destroy`. Nothing writes the mark again; `undefine` at `destroy` removes it with the VM; the
   snapshot holds the domain's definition, so `reset` keeps it (one e2e step checks it).
 - **Read first, fail closed.** For a command (not the usage), start-up reads the mark of
   the VM named by `-n`, the environment or `devvm use` before any project file:

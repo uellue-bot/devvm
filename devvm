@@ -581,6 +581,22 @@ fi
 # Not changed by a file sourced later (commands.sh); in the unit tests, devvm is sourced
 # more than once in one shell
 if [ "${BASH_SOURCE[0]}" = "$0" ]; then readonly VM_MARK VM_MARK_OF; fi
+# A VM that its stored definition makes an agent machine (agent=1, written before
+# virt-install) but that runs without the mark: create was stopped between virt-install
+# and the mark, or could not remove the VM. It is not used as an ordinary VM: status shows
+# it, destroy removes it, every other command stops.
+UNMARKED_AGENT=
+if [ -z "$NO_COMMAND" ] && [ -n "$DEF_DIR" ] && [ "$VM_MARK" = ordinary ] && [ "$(definition_field agent)" = 1 ]; then
+    UNMARKED_AGENT=1
+    case "${1:-}" in
+        status|destroy|ls|use) ;;
+        *)
+            echo "$DEVVM_VM_NAME was made as an agent machine but has no mark: create stopped before it wrote" >&2
+            echo "the mark, or could not remove the VM. devvm does not use it; remove it with: $PROG -n $DEVVM_VM_NAME destroy" >&2
+            exit 1 ;;
+    esac
+fi
+if [ "${BASH_SOURCE[0]}" = "$0" ]; then readonly UNMARKED_AGENT; fi
 case "$DEVVM_POOL_DIR" in *[[:space:]]*|"") echo "DEVVM_POOL_DIR must be an absolute path without whitespace" >&2; exit 1 ;; esac
 case "$DEVVM_SSH_PUBKEY_FILE" in *[[:space:]]*) echo "DEVVM_SSH_PUBKEY_FILE must be a path without whitespace (ssh gets the private key beside it by path); move the key pair or link it to such a path" >&2; exit 1 ;; esac
 
@@ -2274,6 +2290,8 @@ cmd_status() {
     require_vm
     info=$(virsh dominfo "$DEVVM_VM_NAME")
     echo "VM:         $DEVVM_VM_NAME$( [ "$VM_NAME_FROM" != checkout ] || echo " (set with $PROG use)")"
+    [ -z "$UNMARKED_AGENT" ] ||
+        echo "Kind:       made as an agent machine, but has no mark; devvm does not use it. Remove it: $PROG -n $DEVVM_VM_NAME destroy"
     state=$(vm_state)
     case $state in
         saved) state="saved (to disk; $PROG start restores it)" ;;
@@ -2322,7 +2340,7 @@ cmd_destroy() {
         confirm "Remove VM $DEVVM_VM_NAME with disk $DISK and all snapshots?" "use destroy -y"
     fi
     local agent=''
-    vm_is_agent_machine "$DEVVM_VM_NAME" && agent=1
+    if [ -n "$UNMARKED_AGENT" ] || vm_is_agent_machine "$DEVVM_VM_NAME"; then agent=1; fi
     snaps=$(virsh snapshot-list "$DEVVM_VM_NAME" --name | grep -c . || true)
     virsh destroy "$DEVVM_VM_NAME" &>/dev/null || true
     virsh undefine "$DEVVM_VM_NAME" --managed-save --snapshots-metadata --remove-all-storage > /dev/null

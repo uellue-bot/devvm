@@ -409,6 +409,41 @@ test_a_vm_without_a_mark_is_ordinary() {
     assert_contains "$(cat "$TMP/connected")" "-A"
 }
 
+# A VM whose stored definition says agent=1 but which runs without the mark (create killed
+# between virt-install and the mark, or a clean-up that could not remove it): only status
+# and destroy, which removes it with its host key
+test_an_unmarked_vm_whose_definition_says_agent_allows_only_status_and_destroy() {
+    set_site DEVVM_SSH_FORWARD_AGENT=1
+    (umask 077; echo made-up > "$TMP/shared-token")
+    set_site "DEVVM_CLAUDE_TOKEN_FILE=$TMP/shared-token"
+    git_q config --global user.name "Host Person"
+    git_q config --global user.email host@example.invalid
+    libvirt_stub
+    ssh_stub
+    plain_vm $VM
+    stored_definition $VM agent=1
+    : > "$TMP/pool/$VM.hostkey"
+    local c
+    for c in "ssh -A true" "ssh true" "setup-dev" "start" "reset -y" "snapshot dev"; do
+        rm -f "$TMP/connected"
+        # shellcheck disable=SC2086
+        run_devvm -n $VM $c
+        [ "$RC" -ne 0 ] || fail "$c went on: $(cat "$TMP/out")"
+        assert_contains "$(cat "$TMP/out")" "was made as an agent machine but has no mark"
+        assert_contains "$(cat "$TMP/out")" "-n $VM destroy"
+        [ ! -e "$TMP/connected" ] || fail "$c connected: $(cat "$TMP/connected")"
+    done
+    # status runs (the stub's libvirt has no more to show than the state)
+    run_devvm -n $VM status
+    assert_contains "$(cat "$TMP/out")" "State:      running"
+    assert_contains "$(cat "$TMP/out")" "made as an agent machine, but has no mark"
+    run_devvm -n $VM destroy -y
+    assert_eq "$RC" 0 "status of destroy: $(cat "$TMP/out")"
+    assert_not_contains "$(cat "$TMP/libvirt/vms")" $VM
+    [ ! -e "$TMP/pool/$VM.hostkey" ] || fail "the host key is kept"
+    [ ! -e "$TMP/pool/$VM.definition" ] || fail "the definition is kept"
+}
+
 # The mark lasts: changes to site.env, the folder and the environment after create
 test_the_mark_holds_whatever_the_settings_say_later() {
     set_site DEVVM_SSH_FORWARD_AGENT=1

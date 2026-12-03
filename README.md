@@ -397,8 +397,11 @@ metadata on this workstation, where nothing in the VM reaches it, before the sna
 project file, and goes by it whatever `site.env`, the current folder or the environment
 say then; no option changes it. If the mark cannot be written, `create` removes the VM,
 its disk and its host key, and says that no VM was left behind; this also happens when
-`create` is interrupted before the mark is written. If libvirt cannot say whether a VM is
-marked, the command stops instead of treating it as an ordinary VM.
+`create` is interrupted before the mark is written. A VM made as an agent machine that
+still runs without the mark (`create` was killed, or could not remove it) is not used as
+an ordinary VM: `status` says so, `destroy` removes it, and every other command stops. If
+libvirt cannot say whether a VM is marked, the command stops instead of treating it as an
+ordinary VM.
 
 For an agent machine:
 
