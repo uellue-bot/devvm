@@ -146,6 +146,9 @@ test_y_does_not_answer_the_question() {
     assert_not_contains "$(cat "$TMP/out")" "[y/N]"
     assert_contains "$(cat "$TMP/out")" "--trust-unread-definition"
     assert_not_contains "$(cat "$TMP/calls")" child
+    # First user: at a terminal, say to leave out -y, not to use a terminal
+    assert_contains "$(cat "$TMP/out")" "run it without -y"
+    assert_not_contains "$(cat "$TMP/out")" "in a terminal"
     # Content already trusted: no question, with -y and without a terminal
     in_terminal y --from "$TMP/r.git" --work $WORK
     rc_is 0

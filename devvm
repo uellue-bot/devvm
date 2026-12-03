@@ -1257,12 +1257,13 @@ create_from_remote() {
         echo "Trusted without reading it (--trust-unread-definition)"
     else
         if [ -n "$yes" ] || [ ! -t 0 ]; then
-            if [ -n "$yes" ]; then
-                echo "create -y does not answer whether a definition is trusted, and this one is not yet." >&2
+            if [ -n "$yes" ] && [ -t 0 ]; then
+                echo "-y does not answer this question: whether you trust this .devvm/, which is not trusted yet." >&2
+                echo "Nothing was made. Either run it without -y, to see the definition and answer:" >&2
             else
                 echo "This .devvm/ is not trusted yet, and there is no terminal to ask." >&2
+                echo "Nothing was made. Either run the command in a terminal, to see the definition and answer:" >&2
             fi
-            echo "Nothing was made. Either run the command in a terminal, to see the definition and answer:" >&2
             for a in "${args[@]}"; do [ "$a" = -y ] || hint+=("$a"); done
             echo "    $PROG -n $DEVVM_VM_NAME create ${hint[*]}" >&2
             echo "or trust whatever it holds without reading it: add --trust-unread-definition" >&2
