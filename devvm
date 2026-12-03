@@ -987,6 +987,17 @@ defs_net() {
     as_user timeout --foreground 600 env GIT_ALLOW_PROTOCOL=https:ssh:file git -C "$DEFS_GIT" "$@"
 }
 defs_blob() { defs_git cat-file blob "$1"; }
+# The lock of definitions.git, for what writes to it: a file in its folder (git ignores
+# it), made by the invoking user and opened for reading, so that a run under sudo can
+# lock it as well
+DEFS_LOCK_FD=''
+defs_lock() {
+    as_user mkdir -p "$DEFS_GIT"
+    as_user touch "$DEFS_GIT/devvm.lock"
+    exec {DEFS_LOCK_FD}< "$DEFS_GIT/devvm.lock"
+    flock "$DEFS_LOCK_FD"
+}
+defs_unlock() { exec {DEFS_LOCK_FD}<&-; }
 
 # The forms of a remote that --from and --work take: https://, ssh://, USER@HOST:PATH
 # and an absolute path, with plain characters only. Anything else is refused before git
@@ -1199,13 +1210,17 @@ create_from_remote() {
 
     trap from_cleanup EXIT
     as_user mkdir -p "$DEVVM_POOL_DIR"
-    [ -d "$DEFS_GIT" ] || as_user git init -q --bare "$DEFS_GIT"
+    # One fetch at a time: a shallow fetch takes definitions.git/shallow.lock, and a second
+    # one failed on it
+    defs_lock
+    [ -f "$DEFS_GIT/HEAD" ] || as_user git init -q --bare "$DEFS_GIT"
     [ -n "$rev" ] || rev=$(default_branch "$from")
     # A ref of this run: the bare repository is shared by creates that run at the same time
     FROM_TMP_REF=refs/devvm/fetch/$$-$RANDOM
     echo "Fetching $rev from $from ..."
     defs_net fetch -q --no-tags --no-write-fetch-head --depth=1 -- "$from" "$rev:$FROM_TMP_REF" ||
         { echo "Cannot fetch $rev from $from" >&2; exit 1; }
+    defs_unlock
     local commit
     commit=$(defs_git rev-parse --verify -q "$FROM_TMP_REF^{commit}") || commit=''
     [[ $commit =~ ^[0-9a-f]{40}$ ]] || { echo "$rev of $from is not a commit" >&2; exit 1; }
@@ -1282,7 +1297,9 @@ create_from_remote() {
         "remote=$from" "commit=$commit" "tree=$tree" "work=$work" "branch=$branch" "repo=$repo" "date=$(date -Is)" |
         as_user tee "$FROM_TMP_DIR/source" > /dev/null
     if [ -n "$how" ]; then
+        defs_lock
         defs_git update-ref "refs/devvm/trusted/$tree" "$tree"
+        defs_unlock
         [ -s "$TRUST_FILE" ] || echo "# Definitions (.devvm/) trusted by devvm create --from: remote, tree, commit, date, read or unread" |
             as_user tee -a "$TRUST_FILE" > /dev/null
         printf '%s\t%s\t%s\t%s\t%s\n' "$key" "$tree" "$commit" "$(date -Is)" "$how" | as_user tee -a "$TRUST_FILE" > /dev/null

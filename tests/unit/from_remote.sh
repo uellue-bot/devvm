@@ -357,6 +357,22 @@ test_a_commit_without_devvm_asks_nothing_and_stores_an_empty_definition() {
     assert_contains "$(cat "$TMP/calls")" "child $VM"
 }
 
+# Review F4: two creates at once, one failed on definitions.git/shallow.lock. The fetch
+# and the writes to the shared repository run under a lock of the pool.
+test_the_fetch_holds_the_lock_of_the_definitions_repository() {
+    make_remote r
+    . "$DEVVM" -n $VM; stub_from
+    eval "orig_$(declare -f defs_net)"
+    defs_net() {
+        case " $* " in
+            *" fetch "*) if flock -n "$TMP/pool/definitions.git/devvm.lock" true; then echo "fetch-unlocked" >> "$TMP/calls"; fi ;;
+        esac
+        orig_defs_net "$@"
+    }
+    cmd_create --trust-unread-definition --from "$TMP/r.git" < /dev/null > "$TMP/out" 2>&1 || fail "$(cat "$TMP/out")"
+    assert_not_contains "$(cat "$TMP/calls")" fetch-unlocked
+}
+
 test_commit_option_and_default_branch() {
     make_remote r
     first=$(git -C "$TMP/r.git" rev-parse main)

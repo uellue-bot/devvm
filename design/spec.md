@@ -122,7 +122,9 @@ d3-create-from-remote, whose design gives each decision its source]:
    definition must not exist. `--no-wait` is refused: the clone needs the VM up.
 2. Fetch REV (default: the remote's default branch, from `git ls-remote --symref`),
    depth 1, into the pool's bare repository `definitions.git` under a ref of this run
-   (creates may run at the same time); resolve the commit id once.
+   (creates may run at the same time); resolve the commit id once. The fetch and the
+   ref of a trusted tree are written under a `flock` of `definitions.git/devvm.lock`:
+   two shallow fetches at once failed on `shallow.lock` (review of the code, F4).
 3. The tree `.devvm` of the commit: none asks nothing; a `.devvm` that is not a folder,
    an entry that is a link or submodule, a path part `.`, `..`, `.git` or with other
    than `[A-Za-z0-9._+-]`, more than 100 files or 1 MiB, a file with a NUL byte or
