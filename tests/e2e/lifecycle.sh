@@ -475,8 +475,15 @@ EOF
     assert_contains "$(cat "$TMP/shared.log")" "Nothing was sent"
     "$DEVVM" -n "$name" ssh 'test ! -e ~/enrol-record' || fail "the enrolment ran"
     cp "$TMP/site.env.before" "$HOME/.config/devvm/site.env"
+    # An ssh configuration that asks for a terminal on every connection: ssh reads the
+    # home of the user database, so -F stands for ~/.ssh/config, in a function that devvm
+    # inherits
+    printf 'Host *\n    RequestTTY force\n' > "$TMP/tty_config"
+    eval "ssh() { command ssh -F '$TMP/tty_config' \"\$@\"; }"
+    export -f ssh
     DEVVM_ENROL_SCRIPT=egg.sh "$DEVVM" -n "$name" setup-dev --claude-token-file "$TMP/token" 2>&1 | tee "$TMP/enrol.log"
     [ "${PIPESTATUS[0]}" -eq 0 ] || fail "setup-dev failed"
+    unset -f ssh
     assert_contains "$(cat "$TMP/enrol.log")" "devvm ignored DEVVM_ENROL_SCRIPT=egg.sh from the environment"
     assert_contains "$(cat "$TMP/enrol.log")" "enrolment ran"
     # shellcheck disable=SC2088  # the VM's shell expands the tilde

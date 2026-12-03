@@ -82,8 +82,11 @@ stubs() {
     require_vm() { :; }
     mkdir -p "$TMP/vmhome"
     ENROL_DIR=$TMP/vm/enrolment
+    # Records each connection: the prefix (e.g. timeout), the ssh options, the command
     vm_ssh() {
-        printf '%s\n' "$*" >> "$TMP/vm-commands"
+        local opts=()
+        while [ "${1:-}" = -o ]; do opts+=("$1" "$2"); shift 2; done
+        printf '%s\n' "prefix=[${SSH_PREFIX:-}] options=[${opts[*]}] $*" >> "$TMP/vm-commands"
         (cd "$TMP/vmhome" && HOME=$TMP/vmhome bash -c "$*")
     }
     vm_run() { echo "vm_run $*" >> "$TMP/vm-commands"; }
@@ -351,6 +354,55 @@ test_setup_dev_takes_no_other_argument() {
     setup_dev x
     [ "$RC" -ne 0 ] || fail "setup-dev took x"
     assert_eq "$(wc -l < "$TMP/out")" 1 "lines"
+}
+
+# Row I5 for every step: what the VM sends back while the tree is unpacked and the
+# parameters are copied reaches the terminal as printable ASCII, as the enrolment's does
+test_what_every_step_gets_back_from_the_vm_is_printable_ascii() {
+    make_enrolment
+    enrol_site
+    stored_vm
+    load
+    tar() { printf 'from the VM: \033]0;title\007\033[2Jcleared\n'; command tar "$@"; }
+    mv() { printf 'params: \033]0;title\007\n'; command mv "$@"; }
+    export -f tar mv
+    setup_dev
+    assert_eq "$RC" 0 "status of setup-dev: $(cat "$TMP/out")"
+    assert_contains "$(cat "$TMP/out")" "from the VM: ?]0;title??[2Jcleared"
+    assert_contains "$(cat "$TMP/out")" "params: ?]0;title?"
+    ! LC_ALL=C grep -q $'[\001-\010\013-\037\177-\377]' "$TMP/out" || fail "control bytes: $(cat -v "$TMP/out")"
+}
+
+test_what_comes_back_from_the_vm_is_bounded_in_size() {
+    make_enrolment
+    enrol_site
+    stored_vm
+    load
+    ENROL_MAX_BYTES=100
+    tar() { head -c 5000 /dev/zero | tr '\0' x; echo; command tar "$@"; }
+    export -f tar
+    setup_dev
+    assert_eq "$RC" 0 "status of setup-dev: $(cat "$TMP/out")"
+    [ "$(tr -cd x < "$TMP/out" | wc -c)" -le 100 ] || fail "more than 100 bytes: $(tr -cd x < "$TMP/out" | wc -c)"
+    assert_contains "$(cat "$TMP/out")" "enrolment ran"
+}
+
+# Row I4: no terminal, whatever the person's ssh configuration says (RequestTTY force);
+# every connection limited in time
+test_every_connection_asks_for_no_terminal_and_has_a_time_limit() {
+    make_enrolment
+    enrol_site
+    stored_vm
+    load
+    setup_dev --claude-token-file "$(token_file)"
+    assert_eq "$RC" 0 "status of setup-dev: $(cat "$TMP/out")"
+    local line n=0
+    while IFS= read -r line; do
+        n=$((n + 1))
+        assert_contains "$line" "options=[-o RequestTTY=no]"
+        assert_contains "$line" "prefix=[timeout "
+    done < "$TMP/vm-commands"
+    [ "$n" -ge 3 ] || fail "only $n connections: $(cat "$TMP/vm-commands")"
 }
 
 run_tests

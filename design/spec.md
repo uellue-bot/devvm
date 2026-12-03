@@ -536,15 +536,22 @@ source) [uellue-bot/devvm#7; the principal's answers 1, 53 and 54 there]:
   each value quoted for the VM's shell; `<repo>` and `<remote>` from the stored
   definition (`repo`, `remote`); without a definition `setup-dev` stops.
 - I4: with `--claude-token-file FILE` the file's content is the standard input,
-  otherwise `/dev/null`; ssh gets no `-t`. FILE must be a readable regular file that
+  otherwise `/dev/null`; ssh gets no `-t`, and every connection of `setup-dev` gets `-o
+  RequestTTY=no`, which wins over `RequestTTY` in the person's ssh configuration (one e2e
+  step sets `RequestTTY force`). FILE must be a readable regular file that
   group and others cannot read (decision 2, where an ordinary VM only warns).
   `DEVVM_CLAUDE_TOKEN_FILE` set anywhere (the variable after all settings, or the line
   of `site.env`) stops `setup-dev` before anything is sent (answer 54). The file stays,
   and `setup-dev` names it (decision 6). `--claude-token-file` on an ordinary VM is
   refused, naming `DEVVM_CLAUDE_TOKEN_FILE`.
-- I5, I6: output and error output together, every byte other than tab and printable
-  ASCII shown as `?`, line by line; no hint of devvm's that names `claude`; the status of
-  the remote command is `setup-dev`'s.
+- I5, I6: what comes back from the VM on every connection of `setup-dev` (unpacking the
+  tree, copying or removing the parameters, the enrolment), output and error output
+  together, at most `ENROL_MAX_BYTES` (1 MiB) per connection, every byte other than tab,
+  newline and printable ASCII shown as `?` (`tr -c`, which passes on what it has, also
+  without a newline); each connection is limited in time like the look of
+  `unpushed_report` (`timeout`: 300 s per step, 3600 s for the enrolment, which then
+  ends with status 124 and a message); no hint of devvm's that names `claude`; the status
+  of the remote command is `setup-dev`'s.
 - I8: no git identity, no token but I4's, nothing of `guest/setup-dev.sh`.
 
 ## Privileges

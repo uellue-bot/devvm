@@ -2779,7 +2779,7 @@ setup_dev_agent() {   # TOKEN_FILE, may be empty
     # The tree, unpacked as root, not writable by the VM's user; a second call replaces it
     # (rows I2, I7)
     defs_git archive --format=tar "$commit" |
-        vm_ssh "sudo bash -c $(printf %q "set -eu
+        enrol_ssh "$ENROL_STEP_TIMEOUT" "sudo bash -c $(printf %q "set -eu
             mkdir -p $(printf %q "$ENROL_DIR")
             chmod 755 $(printf %q "$ENROL_DIR")
             rm -rf -- $(printf %q "$dir.new")
@@ -2792,14 +2792,16 @@ setup_dev_agent() {   # TOKEN_FILE, may be empty
         { echo "Cannot unpack the enrolment in $DEVVM_VM_NAME at $dir" >&2; exit 1; }
     # The parameter file, copied unread; none left from an earlier call without one
     if [ -n "$params" ]; then
-        as_user cat -- "$params" | vm_ssh "sudo bash -c $(printf %q "set -eu; umask 022
+        as_user cat -- "$params" | enrol_ssh "$ENROL_STEP_TIMEOUT" "sudo bash -c $(printf %q "set -eu; umask 022
             cat > $(printf %q "$ENROL_DIR/params.new"); mv -f -- $(printf %q "$ENROL_DIR/params.new") $(printf %q "$ENROL_DIR/params")")" ||
             { echo "Cannot copy $params into $DEVVM_VM_NAME" >&2; exit 1; }
     else
-        vm_ssh "sudo rm -f -- $(printf %q "$ENROL_DIR/params")" < /dev/null
+        enrol_ssh "$ENROL_STEP_TIMEOUT" "sudo rm -f -- $(printf %q "$ENROL_DIR/params")" < /dev/null ||
+            { echo "Cannot remove $ENROL_DIR/params in $DEVVM_VM_NAME" >&2; exit 1; }
     fi
     # Row I3, as the VM's user, in the tree's root; row I4: the token alone on standard
-    # input, never a terminal; row I5: the output as printable ASCII; row I6: its status
+    # input, never a terminal; row I5: the output as printable ASCII (enrol_ssh); row I6:
+    # its status
     local call
     call="cd $(printf %q "$dir") && ./$(printf %q "$script") --vm $(printf %q "$DEVVM_VM_NAME") --commit $commit"
     call+=" --checkout ~/$(printf %q "$repo") --upstream $(printf %q "$upstream")"
@@ -2807,12 +2809,30 @@ setup_dev_agent() {   # TOKEN_FILE, may be empty
     echo "Running the enrolment $script of $commit in $DEVVM_VM_NAME"
     if [ -n "$token_file" ]; then
         call+=" --claude-token-stdin"
-        as_user cat -- "$token_file" | vm_ssh "$call" 2>&1 | LC_ALL=C sed -u $'s/[^\t -~]/?/g' || rc=$?
+        as_user cat -- "$token_file" | enrol_ssh "$ENROL_TIMEOUT" "$call" || rc=$?
         echo "The token file $token_file stays on this workstation; devvm does not remove it."
     else
-        vm_ssh "$call" < /dev/null 2>&1 | LC_ALL=C sed -u $'s/[^\t -~]/?/g' || rc=$?
+        enrol_ssh "$ENROL_TIMEOUT" "$call" < /dev/null || rc=$?
     fi
+    [ "$rc" != 124 ] || { echo "The enrolment did not end within $ENROL_TIMEOUT s and was stopped" >&2; exit "$rc"; }
     [ "$rc" = 0 ] || { echo "The enrolment ended with status $rc" >&2; exit "$rc"; }
+}
+
+# Bounds of setup-dev on an agent machine: seconds for unpacking the tree and copying the
+# parameters, seconds for the enrolment, bytes that each connection may print
+ENROL_STEP_TIMEOUT=300
+ENROL_TIMEOUT=3600
+ENROL_MAX_BYTES=1048576
+# A connection of setup-dev on an agent machine, limited in time like the look of
+# unpushed_report: never a terminal (RequestTTY=no wins over the person's ssh
+# configuration; row I4); what comes back, standard output and error, reaches the
+# terminal as printable ASCII, tab and newline kept, at most ENROL_MAX_BYTES (row I5).
+# tr, not sed: sed holds a line without a newline back until it ends.
+enrol_ssh() {   # SECONDS COMMAND
+    local seconds=$1
+    shift
+    SSH_PREFIX="timeout $seconds" vm_ssh -o RequestTTY=no "$@" 2>&1 |
+        { head -c "$ENROL_MAX_BYTES"; cat > /dev/null; } | LC_ALL=C tr -c '\011\012\040-\176' '?'
 }
 
 cmd_setup_dev() {
