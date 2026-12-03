@@ -188,7 +188,8 @@ Main settings: `VM_PREFIX` (default `<main repository name>-`), `VM_NAME`, `VCPU
   not guarded [owner, 2026-12-03]. devvm guards its own connections only; a person's own
   `ssh` to the VM's address takes whatever their configuration says: "we just let them"
   [owner, 2026-12-03]. `HOME` set
-  to a folder with another `site.env` is the user's own doing and accepted. A project's
+  to a folder with another `site.env`, or an exported shell function in the user's own
+  environment that changes the answer, is the user's own doing and accepted. A project's
   `commands.sh` is code that devvm runs and can set the line; guarding that is the trust
   question of `create --from` (d3). `-K` (GSSAPI delegation) is outside the three
   options. `SSH_PREFIX` is set empty at the top and never taken from the environment.

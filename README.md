@@ -287,7 +287,8 @@ to a port of your workstation, and forwarding a Unix socket
 the refusal of `-A` is no more than that. devvm guards its own connections only: your own
 `ssh` to the VM's address takes whatever your configuration says, and that is accepted
 (the owner, 2026-12-03). `-K` (GSSAPI delegation) is not covered either. The line in `site.env` is read from the file of your
-account; a `HOME` set to a folder with another `site.env` is your own doing and is
+account; a `HOME` set to a folder with another `site.env`, or an exported shell function
+in your own environment that changes what `ssh` does, is your own doing and is
 accepted. A project's `commands.sh` is code that devvm runs and could set the line too.
 
 Try it: `devvm ssh -A true` is refused, and with `ForwardAgent yes` for all hosts in
