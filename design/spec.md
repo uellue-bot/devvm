@@ -252,13 +252,17 @@ decision its source; the principal's answers 74 and 76 there]
   all it printed, blank lines aside, is libvirt's `error: metadata not found: Requested
   metadata element is not present`; any other result of either call stops the command
   and says so. A marked VM never reads the current folder's `.devvm/`. The
-  result is kept in `VM_MARK`, unset at the top (an exported value is not taken), and
-  read-only right after the read when devvm runs as a command. A VM named by the
+  result is kept in `VM_MARK`, unset at the top (an exported value is not taken), set
+  again after the project's `config.env` (an assignment there does not count), and
+  read-only before `commands.sh` when devvm runs as a command. A VM named by the
   checkout's settings or branch has its mark read after the project's `config.env`, and
   is then refused if marked. The libvirt for this read is the environment's
   `DEVVM_LIBVIRT_URI` if exported, else `site.env`'s; if the project's file names
-  another, the mark is read there too, and a VM marked in one and not in the other stops
-  the command. The lines that count from `site.env` alone are read-only right after
+  another, the mark is read there too, a VM marked in one and not in the other stops
+  the command, and otherwise the mark of the libvirt acted on counts (review of
+  2026-12-03: a VM in the second libvirt only, unmarked, with `agent=1` in its stored
+  definition, was used as an ordinary VM). `DEVVM_LIBVIRT_URI` and
+  `LIBVIRT_DEFAULT_URI` are read-only from then on. The lines that count from `site.env` alone are read-only right after
   `site_value` reads them. What holds: a plain assignment in a project's file (the stored
   definition or a checkout's `config.env` or `commands.sh`) cannot change the mark or
   those lines; bash stops devvm with its "readonly variable" error. What does not hold:

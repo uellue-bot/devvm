@@ -15,11 +15,13 @@ WORK=https://example.invalid/o/work
 # namespace; the files fail-list, fail-read and fail-write make those calls fail as
 # libvirt fails. Every call is logged to $TMP/libvirt/calls.
 libvirt_stub() {
-    mkdir -p "$TMP/libvirt"
-    touch "$TMP/libvirt/vms" "$TMP/libvirt/calls"
+    mkdir -p "$TMP/libvirt/session"
+    touch "$TMP/libvirt/vms" "$TMP/libvirt/session/vms" "$TMP/libvirt/calls"
     virsh() {
         local l=$TMP/libvirt
-        echo "virsh $*" >> "$l/calls"
+        # A second libvirt, qemu:///session, keeps its state in session/
+        [ "${LIBVIRT_DEFAULT_URI:-}" != qemu:///session ] || l=$TMP/libvirt/session
+        echo "virsh $*" >> "$TMP/libvirt/calls"
         case $1 in
             list) [ ! -e "$l/fail-list" ] || { echo "error: failed to connect to the hypervisor" >&2; return 1; }
                   [ ! -e "$l/fail-list-once" ] || { rm "$l/fail-list-once"; echo "error: failed to connect to the hypervisor" >&2; return 1; }
@@ -513,7 +515,8 @@ test_the_environment_cannot_unmark_a_vm() {
 }
 
 # Plain assignments in a project's files cannot change the mark or a line of site.env
-# alone: the variables are read-only once read, and bash stops at the assignment
+# alone: the variables are read-only once read, and bash stops at the assignment. The
+# mark itself is set again after config.env, and read-only before commands.sh.
 test_the_stored_definition_cannot_assign_the_mark() {
     set_site DEVVM_SSH_FORWARD_AGENT=1
     libvirt_stub
@@ -521,6 +524,17 @@ test_the_stored_definition_cannot_assign_the_mark() {
     mark_vm $VM
     stored_definition $VM agent=1
     printf '%s\n' VM_MARK=ordinary "VM_MARK_OF=$VM" > "$TMP/pool/$VM.definition/.devvm/config.env"
+    run_devvm -n $VM ssh -A true
+    [ "$RC" -ne 0 ] || fail "ssh -A went on: $(cat "$TMP/out")"
+    assert_contains "$(cat "$TMP/out")" "VM_MARK_OF: readonly variable"
+    [ ! -e "$TMP/connected" ] || fail "connected: $(cat "$TMP/connected")"
+    echo VM_MARK=ordinary > "$TMP/pool/$VM.definition/.devvm/config.env"
+    run_devvm -n $VM ssh -A true
+    [ "$RC" -ne 0 ] || fail "ssh -A went on: $(cat "$TMP/out")"
+    assert_contains "$(cat "$TMP/out")" "$VM is an agent machine"
+    [ ! -e "$TMP/connected" ] || fail "connected: $(cat "$TMP/connected")"
+    rm "$TMP/pool/$VM.definition/.devvm/config.env"
+    echo VM_MARK=ordinary > "$TMP/pool/$VM.definition/.devvm/commands.sh"
     run_devvm -n $VM ssh -A true
     [ "$RC" -ne 0 ] || fail "ssh -A went on: $(cat "$TMP/out")"
     assert_contains "$(cat "$TMP/out")" "VM_MARK: readonly variable"
@@ -612,6 +626,81 @@ test_an_unmarked_vm_whose_definition_says_agent_allows_only_status_and_destroy()
     assert_not_contains "$(cat "$TMP/libvirt/vms")" $VM
     [ ! -e "$TMP/pool/$VM.hostkey" ] || fail "the host key is kept"
     [ ! -e "$TMP/pool/$VM.definition" ] || fail "the definition is kept"
+}
+
+# The mark that counts is that of the libvirt acted on: here the one the stored definition
+# names, where the VM runs without the mark (review of 2026-12-03: ssh -A connected, as
+# the VM was not in the libvirt of site.env)
+test_an_unmarked_vm_in_the_libvirt_of_its_definition_allows_only_status_and_destroy() {
+    set_site DEVVM_SSH_FORWARD_AGENT=1
+    libvirt_stub
+    ssh_stub
+    echo $VM >> "$TMP/libvirt/session/vms"
+    stored_definition $VM agent=1
+    echo DEVVM_LIBVIRT_URI=qemu:///session > "$TMP/pool/$VM.definition/.devvm/config.env"
+    local c
+    for c in "ssh -A true" "setup-dev"; do
+        rm -f "$TMP/connected"
+        # shellcheck disable=SC2086
+        run_devvm -n $VM $c
+        [ "$RC" -ne 0 ] || fail "$c went on: $(cat "$TMP/out")"
+        assert_contains "$(cat "$TMP/out")" "was made as an agent machine but has no mark"
+        [ ! -e "$TMP/connected" ] || fail "$c connected: $(cat "$TMP/connected")"
+    done
+    run_devvm -n $VM destroy -y
+    assert_eq "$RC" 0 "status of destroy: $(cat "$TMP/out")"
+    assert_not_contains "$(cat "$TMP/libvirt/session/vms")" $VM
+}
+
+# The neighbours of the case above: whichever libvirt holds a marked VM, one that is
+# marked in only one of the two libvirts, or named by a checkout, is refused
+test_a_vm_marked_in_only_one_of_two_libvirts_is_refused() {
+    set_site DEVVM_SSH_FORWARD_AGENT=1
+    libvirt_stub
+    ssh_stub
+    # Marked where the definition points, in no libvirt of site.env's
+    echo $VM >> "$TMP/libvirt/session/vms"
+    echo '<agent-machine/>' > "$TMP/libvirt/session/$VM.meta"
+    stored_definition $VM agent=1
+    echo DEVVM_LIBVIRT_URI=qemu:///session > "$TMP/pool/$VM.definition/.devvm/config.env"
+    run_devvm -n $VM ssh -A true
+    [ "$RC" -ne 0 ] || fail "ssh -A went on: $(cat "$TMP/out")"
+    [ ! -e "$TMP/connected" ] || fail "connected: $(cat "$TMP/connected")"
+    # The reverse: marked in site.env's libvirt, unmarked where the definition points
+    mark_vm $VM
+    rm "$TMP/libvirt/session/$VM.meta"
+    run_devvm -n $VM ssh -A true
+    [ "$RC" -ne 0 ] || fail "ssh -A went on (reverse): $(cat "$TMP/out")"
+    assert_contains "$(cat "$TMP/out")" "Cannot tell whether $VM is an agent machine"
+    [ ! -e "$TMP/connected" ] || fail "connected: $(cat "$TMP/connected")"
+    # A checkout's config.env that names the libvirt of a marked VM
+    rm -rf "$TMP/pool/$VM.definition" "$TMP/libvirt/$VM.meta"
+    echo '<agent-machine/>' > "$TMP/libvirt/session/$VM.meta"
+    mkdir .devvm
+    echo DEVVM_LIBVIRT_URI=qemu:///session > .devvm/config.env
+    run_devvm -n $VM ssh -A true
+    [ "$RC" -ne 0 ] || fail "ssh -A went on (checkout): $(cat "$TMP/out")"
+    [ ! -e "$TMP/connected" ] || fail "connected: $(cat "$TMP/connected")"
+}
+
+# After the mark is read, a file sourced later cannot point devvm to another libvirt
+test_the_libvirt_cannot_change_after_the_mark_is_read() {
+    set_site DEVVM_SSH_FORWARD_AGENT=1
+    libvirt_stub
+    ssh_stub
+    plain_vm $VM
+    echo $VM >> "$TMP/libvirt/session/vms"
+    echo '<agent-machine/>' > "$TMP/libvirt/session/$VM.meta"
+    mkdir .devvm
+    local line
+    for line in LIBVIRT_DEFAULT_URI=qemu:///session DEVVM_LIBVIRT_URI=qemu:///session; do
+        echo "$line" > .devvm/commands.sh
+        rm -f "$TMP/connected"
+        run_devvm -n $VM ssh -A true
+        [ "$RC" -ne 0 ] || fail "ssh -A went on after $line: $(cat "$TMP/out")"
+        assert_contains "$(cat "$TMP/out")" "${line%%=*}: readonly variable"
+        [ ! -e "$TMP/connected" ] || fail "connected after $line: $(cat "$TMP/connected")"
+    done
 }
 
 # The mark lasts: changes to site.env, the folder and the environment after create

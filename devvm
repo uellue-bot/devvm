@@ -482,19 +482,19 @@ fi
 # The mark of the VM named without a project file, read before any project file: a
 # marked VM never reads the current folder's .devvm/, only its stored definition
 # (Werkstatt's change d7-devvm-agent-machine, decision 8b)
-VM_MARK='' VM_MARK_OF='' MARK_READ_EARLY=''
+VM_MARK='' VM_MARK_OF='' MARK_READ_EARLY='' EARLY_MARK=''
 MARK_URI=${ENV_LIBVIRT_URI:-$DEVVM_LIBVIRT_URI}
 if [ -z "$NO_COMMAND" ] && [[ $early_vm_name =~ ^[A-Za-z0-9][A-Za-z0-9_.-]*$ ]]; then
-    VM_MARK=$(vm_mark "$early_vm_name" "$MARK_URI") || exit 1
-    VM_MARK_OF=$early_vm_name MARK_READ_EARLY=1
+    EARLY_MARK=$(vm_mark "$early_vm_name" "$MARK_URI") || exit 1
+    VM_MARK=$EARLY_MARK VM_MARK_OF=$early_vm_name MARK_READ_EARLY=1
 fi
 # Read-only from here when devvm runs as a command (in the unit tests, devvm is sourced
 # more than once in one shell): an assignment in a project's file stops devvm with bash's
-# error. Without a name yet, the mark is read below, after the project's file, and only
-# what decides that read is read-only now.
+# error. VM_MARK is set again from EARLY_MARK after the project's file, and once more
+# where that file names another libvirt; it is read-only from then on.
 if [ "${BASH_SOURCE[0]}" = "$0" ]; then
-    readonly NO_COMMAND MARK_URI MARK_READ_EARLY early_vm_name
-    [ -z "$MARK_READ_EARLY" ] || readonly VM_MARK VM_MARK_OF
+    readonly NO_COMMAND MARK_URI MARK_READ_EARLY early_vm_name EARLY_MARK
+    [ -z "$MARK_READ_EARLY" ] || readonly VM_MARK_OF
 fi
 if [ -n "$FROM_CREATE" ]; then
     REPO_ROOT='' PROJECT_DIR=''
@@ -516,6 +516,9 @@ if [ -n "$PROJECT_DIR" ] && [ -f "$PROJECT_DIR/config.env" ]; then
 fi
 eval "$site_limits"
 eval "$saved_env"
+# The mark as read above, whatever the project's file assigned
+VM_MARK=$EARLY_MARK
+[ -n "$MARK_READ_EARLY" ] || VM_MARK_OF=''
 # Runs in front of ssh in vm_ssh (e.g. "timeout 30"); set by the code per call, never
 # taken from the environment or the project's file
 SSH_PREFIX=
@@ -636,7 +639,8 @@ fi
 # came from the checkout's files, which an agent machine never reads: address it by name.
 if [ -z "$NO_COMMAND" ] && [ -n "$MARK_READ_EARLY" ] && [ -n "$DEVVM_VM_NAME" ] &&
     { [ "$DEVVM_VM_NAME" != "$early_vm_name" ] || [ "$DEVVM_LIBVIRT_URI" != "$MARK_URI" ]; }; then
-    # The mark read above is read-only: the VM in the other libvirt must not differ in it
+    # The project's file read above was chosen by the first mark: where only one of the
+    # two says agent, devvm cannot tell which files it should have read
     other_mark=$(vm_mark "$DEVVM_VM_NAME" "$DEVVM_LIBVIRT_URI") || exit 1
     if [ "$DEVVM_VM_NAME" != "$early_vm_name" ] ||
         { [ "$other_mark" != "$VM_MARK" ] && { [ "$other_mark" = agent ] || [ "$VM_MARK" = agent ]; }; }; then
@@ -644,6 +648,9 @@ if [ -z "$NO_COMMAND" ] && [ -n "$MARK_READ_EARLY" ] && [ -n "$DEVVM_VM_NAME" ] 
         echo "(from $(setting_origin DEVVM_LIBVIRT_URI)) it is $other_mark. Name the libvirt in the environment: DEVVM_LIBVIRT_URI=..." >&2
         exit 1
     fi
+    # The mark that counts is that of the libvirt acted on (review of 2026-12-03: a VM
+    # absent from the first libvirt and unmarked in the second was no unmarked agent)
+    VM_MARK=$other_mark
     unset other_mark
 elif [ -z "$NO_COMMAND" ] && [ -z "$MARK_READ_EARLY" ] && [ -n "$DEVVM_VM_NAME" ]; then
     VM_MARK=$(vm_mark "$DEVVM_VM_NAME" "$DEVVM_LIBVIRT_URI") || exit 1
@@ -684,6 +691,9 @@ case "$DEVVM_SSH_PUBKEY_FILE" in *[[:space:]]*) echo "DEVVM_SSH_PUBKEY_FILE must
 # virt-install needs the system python (python3-gi); e.g. conda envs on PATH break it
 export PATH=/usr/sbin:/usr/bin:/sbin:/bin
 export LIBVIRT_DEFAULT_URI=$DEVVM_LIBVIRT_URI
+# The libvirt whose mark was read is the one acted on: a file sourced later (commands.sh)
+# cannot point devvm to another
+if [ "${BASH_SOURCE[0]}" = "$0" ]; then readonly DEVVM_LIBVIRT_URI LIBVIRT_DEFAULT_URI; fi
 
 IMAGE_URL=$DEVVM_IMAGE_BASE_URL/$DEVVM_IMAGE_RELEASE
 IMAGE_FILE=debian-13-$DEVVM_IMAGE_VARIANT-amd64-$DEVVM_IMAGE_RELEASE.qcow2
