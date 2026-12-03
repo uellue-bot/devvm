@@ -44,7 +44,13 @@ libvirt_group_hint() {
 }
 
 # Site-specific settings of the invoking user, shared by all projects, created by `setup`
-SITE_ENV=$USER_HOME/.config/devvm/site.env
+# Read-only: a project's config.env must not point devvm to a site file of its own,
+# which could allow `ssh -A` (the test is for a devvm that is sourced twice, as the unit
+# tests do)
+if [[ $(declare -p SITE_ENV 2> /dev/null) != "declare -r"* ]]; then
+    SITE_ENV=$USER_HOME/.config/devvm/site.env
+    readonly SITE_ENV
+fi
 
 # Ask a yes/no question; exits unless answered with y. Without a terminal there is no one
 # to ask, so fail loudly instead of reading EOF; HINT says how to skip the question.

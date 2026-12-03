@@ -224,7 +224,7 @@ fresh_run_dash_a() {
     out=$(bash -c '. "$1"; PATH=$TMP/bin:$PATH
         require_vm() { :; }; require_ip() { echo 192.0.2.1; }; write_known_hosts() { :; }
         cmd_ssh -A true' _ "$DEVVM" 2>&1) && fail "allowed: $out"
-    assert_contains "$out" "ssh -A is refused"
+    assert_contains "$out" "${2:-ssh -A is refused}"
 }
 
 test_a_project_does_not_allow_dash_a() {
@@ -233,6 +233,12 @@ test_a_project_does_not_allow_dash_a() {
 
 test_a_project_cannot_set_what_devvm_remembers_of_the_site() {
     fresh_run_dash_a "site_forward_agent=1; DEVVM_SSH_FORWARD_AGENT=1"
+}
+
+test_a_project_cannot_point_devvm_to_a_site_file_of_its_own() {
+    echo DEVVM_SSH_FORWARD_AGENT=1 > "$TMP/own-site.env"
+    # devvm stops, and bash names the file, the line and the variable
+    fresh_run_dash_a "SITE_ENV=$TMP/own-site.env" "config.env: line 1: SITE_ENV: readonly variable"
 }
 
 test_the_environment_cannot_set_what_devvm_remembers_of_the_site() {
