@@ -178,6 +178,7 @@ test_a_vm_that_is_shut_off() {
     . "$DEVVM"; stub_vm "shut off"
     assert_fails cmd_reset
     assert_contains "$(cat "$TMP/out")" "Cannot look into $DEVVM_VM_NAME: it is shut off"
+    assert_contains "$(cat "$TMP/out")" "lost as well"
     assert_contains "$(cat "$TMP/calls")" "confirm: "
     ! reverted || fail "reverted"
     out=$(cmd_reset -y)
@@ -190,6 +191,7 @@ test_ssh_fails() {
     vm_ssh() { return 255; }
     assert_fails cmd_reset
     assert_contains "$(cat "$TMP/out")" "Cannot look into $DEVVM_VM_NAME"
+    assert_contains "$(cat "$TMP/out")" "lost as well"
     assert_contains "$(cat "$TMP/calls")" "confirm: "
 }
 

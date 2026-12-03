@@ -1153,6 +1153,7 @@ echo END
 EOS
 )
 reset_yes=''            # not from the environment
+UNPUSHED_LOST_LINE="Everything else that changed in the VM since the snapshot is lost as well."
 UNPUSHED_TIMEOUT=30     # seconds the VM has to answer
 UNPUSHED_MAX_BYTES=65536
 
@@ -1174,6 +1175,7 @@ unpushed_report() {
     local state out kind path a b lines=() plural
     if ! state=$(vm_state) || [ "$state" != running ]; then
         echo "Cannot look into $DEVVM_VM_NAME: it is ${state:-gone}, so unpushed work cannot be listed."
+        echo "$UNPUSHED_LOST_LINE"
         return 0
     fi
     # Bounded in time and size; an answer that does not end with END is no answer
@@ -1181,6 +1183,7 @@ unpushed_report() {
         head -c "$UNPUSHED_MAX_BYTES") || true
     if [ "${out##*$'\n'}" != END ]; then
         echo "Cannot look into $DEVVM_VM_NAME: no complete answer from it (no SSH connection, too slow or too long), so unpushed work cannot be listed."
+        echo "$UNPUSHED_LOST_LINE"
         return 0
     fi
     while IFS=$'\t' read -r kind path a b; do
@@ -1216,7 +1219,7 @@ unpushed_report() {
     echo "Unpushed work in $DEVVM_VM_NAME:"
     for kind in "${lines[@]:0:20}"; do printf '  %s\n' "$(fit "$kind")"; done
     [ ${#lines[@]} -le 20 ] || echo "  ... $((${#lines[@]} - 20)) more lines not shown"
-    echo "Everything else that changed in the VM since the snapshot is lost as well."
+    echo "$UNPUSHED_LOST_LINE"
 }
 
 cmd_reset() {
