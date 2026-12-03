@@ -88,6 +88,19 @@ vm_mark() {   # VM URI
     exit 1
 }
 
+# Text from the VM reaches the terminal: printable ASCII only, every other byte shown as
+# "?" (what the VM says is data; this also keeps C1 controls and bidirectional overrides,
+# which UTF-8 writes with bytes above 127, away from the terminal). Defined before
+# setup, which uses it for an answer it refuses.
+vm_text() {
+    printf '%s' "$1" | LC_ALL=C tr -c '\040-\176' '?' | tr -s ' '
+}
+
+# A line to print: at most 200 characters
+fit() {
+    printf '%s' "${1:0:200}"
+}
+
 # Ask a yes/no question; exits unless answered with y. Without a terminal there is no one
 # to ask, so fail loudly instead of reading EOF; HINT says how to skip the question.
 confirm() {
@@ -2321,18 +2334,6 @@ reset_yes=''            # not from the environment
 UNPUSHED_LOST_LINE="Everything else that changed in the VM since the snapshot is lost as well."
 UNPUSHED_TIMEOUT=30     # seconds the VM has to answer
 UNPUSHED_MAX_BYTES=65536
-
-# Text from the VM reaches the terminal: printable ASCII only, every other byte shown as
-# "?" (what the VM says is data; this also keeps C1 controls and bidirectional overrides,
-# which UTF-8 writes with bytes above 127, away from the terminal)
-vm_text() {
-    printf '%s' "$1" | LC_ALL=C tr -c '\040-\176' '?' | tr -s ' '
-}
-
-# A line to print: at most 200 characters
-fit() {
-    printf '%s' "${1:0:200}"
-}
 
 # Print what a revert of the VM would delete, one finding per line, at most 20, and one
 # line if devvm could not look; nothing if there is nothing. Never fails.

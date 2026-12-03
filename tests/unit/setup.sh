@@ -155,6 +155,16 @@ test_a_path_outside_the_safe_characters_is_refused() {
     [ ! -e "$TMP/pwned" ] || fail "an answer ran"
 }
 
+# The refusal names the answer, as printable text (review of 2026-12-03: the functions
+# for that were defined after setup ran: "fit: command not found")
+test_the_refusal_of_a_path_names_it() {
+    chmod o+x "$TMP"
+    setup_with "$TMP/po ol"$'\033'"[2J" "" ""
+    [ "$RC" -ne 0 ] || fail "setup took the pool"
+    assert_not_contains "$(cat "$TMP/out")" "command not found"
+    assert_contains "$(cat "$TMP/out")" "not: $TMP/po ol?[2J; nothing was written"
+}
+
 test_the_answers_are_written_quoted() {
     first_run y egg-bot
     grep -qx "DEVVM_POOL_DIR='$TMP/pool'" "$(site)" || fail "pool: $(cat "$(site)")"
