@@ -55,8 +55,13 @@ fi
 # written by create --agent --from before the snapshot "clean". It lives on the
 # workstation, where nothing in the VM reaches it, survives reset (the snapshot holds the
 # domain's definition) and goes with the VM at destroy. Start-up reads it into VM_MARK
-# for the VM it acts on, before any project file; never from the environment.
-META_URI=https://devvm.invalid/1
+# for the VM it acts on, before any project file; never from the environment. The
+# namespace is read-only, as SITE_ENV above: a project's file that changed it would find
+# no mark (review of 2026-12-03).
+if [[ $(declare -p META_URI 2> /dev/null) != "declare -r"* ]]; then
+    META_URI=https://devvm.invalid/1
+    readonly META_URI
+fi
 unset VM_MARK VM_MARK_OF
 # Prints "agent", "ordinary" (metadata read, no mark) or "none" (no such VM). Whatever
 # libvirt cannot answer stops devvm: a read that fails is not "ordinary" (decision 8d).

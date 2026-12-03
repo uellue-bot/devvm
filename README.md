@@ -301,7 +301,9 @@ the refusal of `-A` is no more than that. devvm guards its own connections only:
 (the owner, 2026-12-03). `-K` (GSSAPI delegation) is not covered either. The line in `site.env` is read from the file of your
 account; a `HOME` set to a folder with another `site.env`, or an exported shell function
 in your own environment that changes what `ssh` does, is your own doing and is
-accepted. A project's `commands.sh` is code that devvm runs and could set the line too.
+accepted. A plain assignment of the line in a project's `commands.sh` stops devvm, but
+`commands.sh` is code that devvm runs and can do anything else, such as define its own
+`ssh`.
 
 Try it: `devvm ssh -A true` is refused, and with `ForwardAgent yes` for all hosts in
 your `~/.ssh/config` and an agent running, `devvm ssh 'echo ${SSH_AUTH_SOCK:-none}'`
@@ -511,10 +513,11 @@ For an agent machine:
   name.
 
 What holds against a project's files: a plain assignment in the stored definition or a
-checkout's `.devvm/` (`config.env`, `commands.sh`) cannot change the mark or a line that
-counts from `site.env` alone (`DEVVM_SSH_FORWARD_AGENT`, `DEVVM_AGENT_*`,
-`DEVVM_ENROL_*`, the shared token's line); devvm stops with bash's "readonly variable"
-error instead. What does not hold: such a file is shell code that runs in devvm on this
+checkout's `.devvm/` (`config.env`, `commands.sh`) cannot change the mark, where devvm
+reads it (`META_URI`, `DEVVM_LIBVIRT_URI`), or a line that counts from `site.env` alone
+(`DEVVM_SSH_FORWARD_AGENT`, `DEVVM_AGENT_*`, `DEVVM_ENROL_*`, the shared token's line);
+devvm stops with bash's "readonly variable" error instead, or, for the mark in
+`config.env`, does not use the value. What does not hold: such a file is shell code that runs in devvm on this
 workstation and can do anything there, for example define its own `virsh`; the guard for
 the stored definition is the question of `create --from` about its content.
 

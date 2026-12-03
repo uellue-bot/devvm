@@ -38,7 +38,8 @@ libvirt_stub() {
                     *)
                         [ ! -e "$l/fail-read" ] || { echo "error: internal error: stub cannot read" >&2; return 1; }
                         [ ! -e "$l/fail-read-text" ] || { cat "$l/fail-read-text" >&2; return 1; }
-                        if [ -s "$l/$2.meta" ]; then cat "$l/$2.meta"
+                        # devvm's namespace only
+                        if [ -s "$l/$2.meta" ] && [[ " $* " == *" --uri https://devvm.invalid/1 "* ]]; then cat "$l/$2.meta"
                         else echo "error: metadata not found: Requested metadata element is not present" >&2; return 1; fi ;;
                 esac ;;
             undefine) grep -vxF -- "$2" "$l/vms" > "$l/vms.new" || true
@@ -581,6 +582,21 @@ test_an_agent_machine_named_by_a_checkout_is_refused() {
     assert_contains "$(cat "$TMP/out")" "$VM is an agent machine"
     assert_contains "$(cat "$TMP/out")" "-n $VM"
     [ ! -e "$TMP/connected" ] || fail "connected"
+}
+
+# The namespace of the mark cannot be changed by a project's file (review of 2026-12-03:
+# a checkout's config.env that named the VM and another META_URI made ssh -A connect)
+test_a_checkout_cannot_change_the_namespace_of_the_mark() {
+    set_site DEVVM_SSH_FORWARD_AGENT=1
+    mkdir .devvm
+    printf '%s\n' "DEVVM_VM_NAME=$VM" META_URI=https://other.invalid/1 > .devvm/config.env
+    libvirt_stub
+    ssh_stub
+    mark_vm $VM
+    run_devvm ssh -A true
+    [ "$RC" -ne 0 ] || fail "ssh -A went on: $(cat "$TMP/out")"
+    assert_contains "$(cat "$TMP/out")" "META_URI: readonly variable"
+    [ ! -e "$TMP/connected" ] || fail "connected: $(cat "$TMP/connected")"
 }
 
 test_a_vm_without_a_mark_is_ordinary() {

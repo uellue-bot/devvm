@@ -265,9 +265,12 @@ decision its source; the principal's answers 74 and 76 there]
   2026-12-03: a VM in the second libvirt only, unmarked, with `agent=1` in its stored
   definition, was used as an ordinary VM). `DEVVM_LIBVIRT_URI` and
   `LIBVIRT_DEFAULT_URI` are read-only from then on. The lines that count from `site.env` alone are read-only right after
-  `site_value` reads them. What holds: a plain assignment in a project's file (the stored
-  definition or a checkout's `config.env` or `commands.sh`) cannot change the mark or
-  those lines; bash stops devvm with its "readonly variable" error. What does not hold:
+  `site_value` reads them, and the mark's namespace `META_URI` is read-only from the top.
+  What holds: a plain assignment in a project's file (the stored definition or a
+  checkout's `config.env` or `commands.sh`) cannot change the mark, its namespace, the
+  libvirt it was read from, or those lines; bash stops devvm with its "readonly
+  variable" error, except for `VM_MARK` in `config.env`, which is set again after it.
+  What does not hold:
   such a file is shell code in devvm's own process (it can define a function `virsh`, or
   anything else); the guard for the stored definition is the question of `create --from`
   (decision 8b).
@@ -381,9 +384,11 @@ decision its source; the principal's answers 74 and 76 there]
   `ssh` to the VM's address takes whatever their configuration says: "we just let them"
   [owner, 2026-12-03]. `HOME` set
   to a folder with another `site.env`, or an exported shell function in the user's own
-  environment that changes the answer, is the user's own doing and accepted. A project's
-  `commands.sh` is code that devvm runs and can set the line; guarding that is the trust
-  question of `create --from` (d3). `-K` (GSSAPI delegation) is outside the three
+  environment that changes the answer, is the user's own doing and accepted. A plain
+  assignment of the line in a project's `commands.sh` stops devvm (the line is
+  read-only once read), but `commands.sh` is code that devvm runs and can do anything
+  else, such as define its own `ssh`; guarding that is the trust question of
+  `create --from` (d3). `-K` (GSSAPI delegation) is outside the three
   options. `SSH_PREFIX` is set empty at the top and never taken from the environment.
   [uellue-bot/devvm#4; owner, 2026-12-02; review of the draft]
 
