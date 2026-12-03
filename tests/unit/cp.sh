@@ -22,8 +22,41 @@ stub_vm() {
     vm_ip() { echo 192.0.2.1; }
     vm_ssh() {
         if [ -n "$ANSWER" ]; then cat "$ANSWER"; return; fi
-        (cd "$TMP/vm" && bash -c "$1")
+        (cd "$TMP/vm" && PATH=$TMP/guard:$PATH bash -c "$1")
     }
+    # A guard, since the "VM" is this machine: tar there works only within $TMP/vm. A
+    # regression that would pack the machine's / (or $TMP, into itself) fails the test
+    # instead: the refusal is noted in $TMP/refused, which assert_fails below checks.
+    mkdir -p "$TMP/guard"
+    cat > "$TMP/guard/tar" <<EOF
+#!/bin/bash
+root=$(printf %q "$(realpath "$TMP/vm")") dir=. prev=''
+members=()
+for a in "\$@"; do
+    if [ "\$prev" = -C ]; then dir=\$a; elif [ -n "\${end:-}" ] || [[ \$a != -* ]]; then members+=("\$a"); elif [ "\$a" = -- ]; then end=1; fi
+    prev=\$a
+done
+# The folder with its links followed, as tar goes there; a member as named, as tar packs
+# a link as a link
+dir=\$(realpath -m -- "\$dir")
+for m in . "\${members[@]}"; do
+    case \$(realpath -m -s -- "\$dir/\$m")/ in
+        "\$root"/*) ;;
+        *) echo "the guard refused tar \$* in \$PWD" >> "$TMP/refused"; exit 1 ;;
+    esac
+done
+exec $(type -P tar) "\$@"
+EOF
+    chmod +x "$TMP/guard/tar"
+}
+
+# As in lib.sh, and the guard of stub_vm may not have refused anything: a refusal makes
+# the command fail, which would pass here unseen
+assert_fails() {
+    if ( "$@" ) > "$TMP/out" 2>&1; then
+        fail "expected to fail: $* (output: $(cat "$TMP/out"))"
+    fi
+    [ ! -e "$TMP/refused" ] || fail "$(cat "$TMP/refused")"
 }
 
 # Every entry under DIR with type, mode, link target and content, one per line
@@ -279,9 +312,9 @@ test_in_a_link_at_the_destination() {
 
 test_in_an_absolute_path() {
     . "$DEVVM"; stub_vm
-    echo a > a.txt; mkdir "$TMP/abs"
-    cmd_cp ./a.txt ":$TMP/abs"
-    assert_eq "$(cat "$TMP/abs/a.txt")" a
+    echo a > a.txt; mkdir "$TMP/vm/abs"
+    cmd_cp ./a.txt ":$TMP/vm/abs"
+    assert_eq "$(cat "$TMP/vm/abs/a.txt")" a
 }
 
 # ---- out of a VM: docker's rules
