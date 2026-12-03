@@ -328,7 +328,9 @@ rules of `docker cp` (F14) [OpenSpec change d5-copy of uellue-bot/werkstatt].
   already lying in the destination (`find ENTRY ! -type l`, each path tested with
   `[ -L ]`; a folder comes before what is in it, so a link at any depth is met first).
   Only then `cp -a --remove-destination -T` merges the entry in: a link from the VM
-  replaces a link of the same name and is not followed. Without the check, plain
+  replaces a link of the same name and is not followed. A folder that exists in the
+  destination keeps its mode (the staged folder gets it first; `cp -a` alone made `./x`
+  at 700 into 775, review of 2026-12-03). Without the check, plain
   `cp -a` writes through a link in the destination (tried 2026-12-02, with GNU tar 1.35
   and two extractions into one folder: the second wrote through the first's link).
 - **Text from the VM** (names in messages, the error output of tar and of the VM's side)

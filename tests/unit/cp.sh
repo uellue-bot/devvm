@@ -292,6 +292,18 @@ test_out_a_folder_merged_a_second_time() {
     assert_eq "$(cat results/mine.txt)" mine
 }
 
+test_out_existing_folders_keep_their_mode() {
+    . "$DEVVM"; stub_vm
+    mkdir -p x/sub "$TMP/vm/out/sub" "$TMP/vm/out/new"
+    chmod 700 x x/sub; chmod 777 "$TMP/vm/out" "$TMP/vm/out/sub"; chmod 750 "$TMP/vm/out/new"
+    echo f > "$TMP/vm/out/sub/f"
+    cmd_cp :out/. ./x
+    assert_eq "$(stat -c %a x)" 700 "mode of x"
+    assert_eq "$(stat -c %a x/sub)" 700 "mode of x/sub"
+    assert_eq "$(stat -c %a x/new)" 750 "mode of the new folder"
+    assert_eq "$(cat x/sub/f)" f
+}
+
 test_out_a_link_as_a_link() {
     . "$DEVVM"; stub_vm
     ln -s /etc/passwd "$TMP/vm/lnk"

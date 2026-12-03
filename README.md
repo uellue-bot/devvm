@@ -313,7 +313,8 @@ to a path that does not exist is created there, into a folder lands in it under 
 name, and `FOLDER/.` copies its contents. A destination ending in `/` must be a folder,
 unless a folder is copied. Parent folders are not created. Folders go with everything in
 them, modes are kept (except setuid and setgid bits, and under the umask of the side
-that receives the copy), and a link is copied as a link. A local path that contains a colon
+that receives the copy; out of a VM, a folder that exists already keeps its own mode),
+and a link is copied as a link. A local path that contains a colon
 is written with `./` or as an absolute path.
 
 What differs from `docker cp`:

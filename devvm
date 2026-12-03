@@ -1906,7 +1906,7 @@ cp_out() {   # PATH (in the VM) DEST
     # The checks below need every entry: a folder that its owner cannot read (mode 000)
     # would hide what is in it, so find's failure is a stop too
     if ! find "$CP_STAGE" ! -type f ! -type d ! -type l -printf '%P\0' > "$CP_TMP/odd" 2> "$CP_TMP/find" ||
-            ! find "$CP_STAGE/$entry" ! -type l -printf '%P\0' > "$CP_TMP/places" 2>> "$CP_TMP/find"; then
+            ! find "$CP_STAGE/$entry" -printf '%y %P\0' > "$CP_TMP/places" 2>> "$CP_TMP/find"; then
         echo "$PROG cp: what $DEVVM_VM_NAME sent cannot be read through; nothing was written. find said:" >&2
         cp_print_vm_text "$CP_TMP/find"
         exit 1
@@ -1928,13 +1928,23 @@ cp_out() {   # PATH (in the VM) DEST
     # link there stops the copy [d5, decision 4a]. Folders come before what is in them,
     # so a link at any depth is met before anything below it. A link from the VM
     # replaces a link of the same name (cp --remove-destination) and is not followed.
-    while IFS= read -r -d '' rel; do
-        if [ -L "$target${rel:+/$rel}" ]; then
+    local line type t existing=()
+    while IFS= read -r -d '' line; do
+        type=${line%% *} rel=${line#* }
+        t=$target${rel:+/$rel}
+        [ "$type" != l ] || continue
+        if [ -L "$t" ]; then
             echo "$PROG cp: stopped: $target$(fit "$(vm_text "${rel:+/$rel}")") is a link in the destination, where the copy would write; nothing was written." >&2
             echo "Remove the link, or copy to another place." >&2
             exit 1
         fi
+        [ "$type" != d ] || [ ! -d "$t" ] || existing+=("$rel")
     done < "$CP_TMP/places"
+    # A folder that exists keeps its mode: cp -a would give it the VM's (review of
+    # 2026-12-03: ./x at 700 became 775)
+    for rel in "${existing[@]}"; do
+        as_user chmod --reference="$target${rel:+/$rel}" -- "$CP_STAGE/$entry${rel:+/$rel}"
+    done
     if ! as_user cp -a --remove-destination -T -- "$CP_STAGE/$entry" "$target" 2> "$CP_TMP/cp"; then
         echo "$PROG cp: copying into $target failed; part of it may have been written. cp said:" >&2
         cp_print_vm_text "$CP_TMP/cp"
