@@ -263,8 +263,10 @@ decision its source; the principal's answers 74 and 76 there]
   another, the mark is read there too, a VM marked in one and not in the other stops
   the command, and otherwise the mark of the libvirt acted on counts (review of
   2026-12-03: a VM in the second libvirt only, unmarked, with `agent=1` in its stored
-  definition, was used as an ordinary VM). `DEVVM_LIBVIRT_URI` and
-  `LIBVIRT_DEFAULT_URI` are read-only from then on. The lines that count from `site.env` alone are read-only right after
+  definition, was used as an ordinary VM). The read names its libvirt with `virsh -c`.
+  `DEVVM_LIBVIRT_URI` and `LIBVIRT_DEFAULT_URI` are read-only from then on, and
+  `VIRSH_DEFAULT_CONNECT_URI`, which virsh prefers to `LIBVIRT_DEFAULT_URI`, is unset at
+  the top and after the project's file, and read-only (review of 2026-12-03). The lines that count from `site.env` alone are read-only right after
   `site_value` reads them, and the mark's namespace `META_URI` is read-only from the top.
   What holds: a plain assignment in a project's file (the stored definition or a
   checkout's `config.env` or `commands.sh`) cannot change the mark, its namespace, the

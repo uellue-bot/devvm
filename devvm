@@ -62,7 +62,8 @@ if [[ $(declare -p META_URI 2> /dev/null) != "declare -r"* ]]; then
     META_URI=https://devvm.invalid/1
     readonly META_URI
 fi
-unset VM_MARK VM_MARK_OF
+# Also virsh's own variable for its libvirt, which beats LIBVIRT_DEFAULT_URI
+unset VM_MARK VM_MARK_OF VIRSH_DEFAULT_CONNECT_URI
 # Prints "agent", "ordinary" (metadata read, no mark) or "none" (no such VM). Whatever
 # libvirt cannot answer stops devvm: a read that fails is not "ordinary" (decision 8d).
 vm_mark() {   # VM URI
@@ -740,9 +741,13 @@ case "$DEVVM_SSH_PUBKEY_FILE" in *[[:space:]]*) echo "DEVVM_SSH_PUBKEY_FILE must
 # virt-install needs the system python (python3-gi); e.g. conda envs on PATH break it
 export PATH=/usr/sbin:/usr/bin:/sbin:/bin
 export LIBVIRT_DEFAULT_URI=$DEVVM_LIBVIRT_URI
+# virsh prefers its own VIRSH_DEFAULT_CONNECT_URI to LIBVIRT_DEFAULT_URI (tried with
+# virsh uri, libvirt 11): unset at the top and again here, after the project's file
+unset VIRSH_DEFAULT_CONNECT_URI
 # The libvirt whose mark was read is the one acted on: a file sourced later (commands.sh)
 # cannot point devvm to another
-if [ "${BASH_SOURCE[0]}" = "$0" ]; then readonly DEVVM_LIBVIRT_URI LIBVIRT_DEFAULT_URI; fi
+# shellcheck disable=SC2034  # VIRSH_DEFAULT_CONNECT_URI: read-only and unset, for virsh
+if [ "${BASH_SOURCE[0]}" = "$0" ]; then readonly DEVVM_LIBVIRT_URI LIBVIRT_DEFAULT_URI VIRSH_DEFAULT_CONNECT_URI; fi
 
 IMAGE_URL=$DEVVM_IMAGE_BASE_URL/$DEVVM_IMAGE_RELEASE
 IMAGE_FILE=debian-13-$DEVVM_IMAGE_VARIANT-amd64-$DEVVM_IMAGE_RELEASE.qcow2

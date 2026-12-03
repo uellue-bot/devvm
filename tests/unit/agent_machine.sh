@@ -758,7 +758,7 @@ test_the_libvirt_cannot_change_after_the_mark_is_read() {
     echo '<agent-machine/>' > "$TMP/libvirt/session/$VM.meta"
     mkdir .devvm
     local line
-    for line in LIBVIRT_DEFAULT_URI=qemu:///session DEVVM_LIBVIRT_URI=qemu:///session; do
+    for line in LIBVIRT_DEFAULT_URI=qemu:///session DEVVM_LIBVIRT_URI=qemu:///session VIRSH_DEFAULT_CONNECT_URI=qemu:///session; do
         echo "$line" > .devvm/commands.sh
         rm -f "$TMP/connected"
         run_devvm -n $VM ssh -A true
@@ -766,6 +766,28 @@ test_the_libvirt_cannot_change_after_the_mark_is_read() {
         assert_contains "$(cat "$TMP/out")" "${line%%=*}: readonly variable"
         [ ! -e "$TMP/connected" ] || fail "connected after $line: $(cat "$TMP/connected")"
     done
+}
+
+# virsh prefers VIRSH_DEFAULT_CONNECT_URI to LIBVIRT_DEFAULT_URI (tried with virsh uri):
+# from the environment or a checkout's config.env it does not change the libvirt the mark
+# is read from or acted on
+test_virshs_own_variable_does_not_choose_the_libvirt() {
+    set_site DEVVM_SSH_FORWARD_AGENT=1
+    libvirt_stub
+    ssh_stub
+    plain_vm $VM
+    echo $VM >> "$TMP/libvirt/session/vms"
+    echo '<agent-machine/>' > "$TMP/libvirt/session/$VM.meta"
+    mkdir .devvm
+    echo "export VIRSH_DEFAULT_CONNECT_URI=qemu:///session" > .devvm/config.env
+    run_devvm -n $VM ssh -A true
+    assert_eq "$RC" 0 "status: $(cat "$TMP/out")"
+    assert_not_contains "$(cat "$TMP/libvirt/uris")" qemu:///session
+    rm .devvm/config.env
+    : > "$TMP/libvirt/uris"
+    VIRSH_DEFAULT_CONNECT_URI=qemu:///session run_devvm -n $VM ssh -A true
+    assert_eq "$RC" 0 "status: $(cat "$TMP/out")"
+    assert_not_contains "$(cat "$TMP/libvirt/uris")" qemu:///session
 }
 
 # The mark lasts: changes to site.env, the folder and the environment after create
