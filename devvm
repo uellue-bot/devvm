@@ -172,7 +172,11 @@ require_clone() {
 }
 cmd_update() {
     require_clone
-    as_user git -C "$HERE" pull --ff-only
+    if as_user git -C "$HERE" symbolic-ref -q HEAD > /dev/null; then
+        as_user git -C "$HERE" pull --ff-only
+    else
+        echo "Checked out at a fixed version, nothing to pull; check out another tag or a branch to change it" >&2
+    fi
     echo "devvm $(cmd_version)"
 }
 cmd_version() {

@@ -300,8 +300,11 @@ names `create`; `start` on a running VM says "already running"; the help lists
 
 `install.sh` links `devvm` into `~/.local/bin`, from the clone it runs in or from a
 fresh clone in `~/.local/share/devvm`; it never replaces a non-symlink. `devvm update`
-is `git pull --ff-only` in the clone, `devvm version` is `git describe`. The command is
-named for what it does, not for its language (`devvm`, not `devvm.sh`). [c071b47]
+is `git pull --ff-only` in the clone, `devvm version` is `git describe`. On a clone
+checked out at a tag or commit (the README's way to a fixed version) both skip the pull,
+which has no branch to follow, and succeed. [uellue-bot/devvm#10, trial of 2026-12-01]
+The command is named for what it does, not for its language (`devvm`, not
+`devvm.sh`). [c071b47]
 
 ## Tests and CI
 
