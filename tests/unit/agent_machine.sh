@@ -543,6 +543,36 @@ test_the_stored_definition_cannot_assign_the_mark() {
     [ ! -e "$TMP/connected" ] || fail "connected: $(cat "$TMP/connected")"
 }
 
+# What decides the reads of the mark is read-only before the project's file: here the
+# first mark, which the mark is set from again after config.env. A definition without
+# agent=1, so that only the mark keeps -A out.
+test_the_stored_definition_cannot_assign_the_first_mark() {
+    set_site DEVVM_SSH_FORWARD_AGENT=1
+    libvirt_stub
+    ssh_stub
+    mark_vm $VM
+    stored_definition $VM
+    echo EARLY_MARK=ordinary > "$TMP/pool/$VM.definition/.devvm/config.env"
+    run_devvm -n $VM ssh -A true
+    [ "$RC" -ne 0 ] || fail "ssh -A went on: $(cat "$TMP/out")"
+    assert_contains "$(cat "$TMP/out")" "EARLY_MARK: readonly variable"
+    [ ! -e "$TMP/connected" ] || fail "connected: $(cat "$TMP/connected")"
+}
+
+# Metadata that names agent-machine in another form than create writes is neither a mark
+# nor an ordinary VM: the command stops
+test_metadata_that_names_the_mark_otherwise_stops_the_command() {
+    set_site DEVVM_SSH_FORWARD_AGENT=1
+    libvirt_stub
+    ssh_stub
+    plain_vm $VM
+    echo '<agent-machine reason="other"/>' > "$TMP/libvirt/$VM.meta"
+    run_devvm -n $VM ssh -A true
+    [ "$RC" -ne 0 ] || fail "ssh -A went on: $(cat "$TMP/out")"
+    assert_contains "$(cat "$TMP/out")" "Cannot read whether $VM is an agent machine"
+    [ ! -e "$TMP/connected" ] || fail "connected: $(cat "$TMP/connected")"
+}
+
 test_the_stored_definition_cannot_rename_the_enrolment() {
     set_site "DEVVM_ENROL_REMOTE=$TMP/enrol.git"
     set_site DEVVM_ENROL_COMMIT=0123456789012345678901234567890123456789
