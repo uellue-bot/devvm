@@ -721,6 +721,20 @@ test_out_a_read_only_file_is_replaced() {
     assert_eq "$(cat x/r)" new
 }
 
+test_out_the_destination_is_a_link_to_a_file_or_to_nothing() {
+    . "$DEVVM"; stub_vm
+    victim
+    echo vm > "$TMP/vm/report.md"
+    ln -s "$TMP/outside/victim" x
+    assert_fails cmd_cp :report.md ./x
+    assert_contains "$(cat "$TMP/out")" "If you mean the file it leads to, type that file: $TMP/outside/victim"
+    assert_not_contains "$(cat "$TMP/out")" folder
+    ln -s "$TMP/nowhere" y
+    assert_fails cmd_cp :report.md ./y
+    assert_contains "$(cat "$TMP/out")" "It leads to $TMP/nowhere, which does not exist."
+    victim_unchanged
+}
+
 test_out_an_honest_merge() {
     . "$DEVVM"; stub_vm
     victim

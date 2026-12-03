@@ -1909,7 +1909,17 @@ cp_out() {   # PATH (in the VM) DEST
     [ "$base" = "$dest" ] || [ "$base" = / ] || dest=$base/
     if [ -L "$base" ]; then
         echo "$PROG cp: stopped: $base is a link; cp writes nothing through a link in the destination, and nothing was written." >&2
-        echo "If you mean the folder it leads to, type that folder: $(vm_text "$(readlink -f -- "$base" || true)")" >&2
+        # The path it leads to is printed as it is only where it exists, as the person's
+        # own; otherwise it may be a name the VM chose
+        local leads_to
+        leads_to=$(readlink -f -- "$base" || true)
+        if [ -d "$leads_to" ]; then
+            echo "If you mean the folder it leads to, type that folder: $leads_to" >&2
+        elif [ -e "$leads_to" ]; then
+            echo "If you mean the file it leads to, type that file: $leads_to" >&2
+        else
+            echo "It leads to $(vm_text "$(readlink -m -- "$base" || true)"), which does not exist." >&2
+        fi
         exit 1
     fi
     # The folder the copy writes into, as shown in messages: without a trailing /
