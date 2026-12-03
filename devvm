@@ -1082,14 +1082,26 @@ definition_entries() {   # TREE
     done < <(defs_git ls-tree -r -z -l "$1")
 }
 
-# Text from the remote for the terminal: printable ASCII, tabs and line ends only, at
-# most LINES lines
-show_text() {   # LINES
-    local text n
-    text=$(head -c 262144 | LC_ALL=C tr -c '\011\012\040-\176' '?') || true
-    n=$(printf '%s\n' "$text" | wc -l)
-    printf '%s\n' "$text" | head -n "$1"
-    [ "$n" -le "$1" ] || echo "... $((n - $1)) more lines not shown"
+# The difference between two trees of .devvm/, as text from the remote for the terminal:
+# printable ASCII, tabs and line ends only, at most DIFF_MAX_LINES lines and
+# DIFF_MAX_BYTES bytes. Sets DIFF_CUT to what was not shown, empty if nothing was cut.
+DIFF_MAX_LINES=300
+DIFF_MAX_BYTES=262144
+DIFF_CUT=''
+show_diff() {   # OLD NEW
+    local total_lines total_bytes raw shown_lines shown_bytes
+    read -r total_lines total_bytes < <(defs_git diff --text --no-ext-diff --no-textconv --no-color "$1" "$2" -- 2> /dev/null | wc -lc)
+    raw=$(defs_git diff --text --no-ext-diff --no-textconv --no-color "$1" "$2" -- 2> /dev/null |
+        head -c "$DIFF_MAX_BYTES" | head -n "$DIFF_MAX_LINES"; echo .) || true
+    raw=${raw%.}
+    shown_bytes=$(printf '%s' "$raw" | wc -c)
+    shown_lines=$(printf '%s' "$raw" | wc -l)
+    printf '%s' "$raw" | LC_ALL=C tr -c '\011\012\040-\176' '?'
+    [ "${raw: -1}" = $'\n' ] || [ -z "$raw" ] || echo
+    DIFF_CUT=''
+    if [ "$shown_bytes" -lt "$total_bytes" ]; then
+        DIFF_CUT="$((total_lines - shown_lines)) of $total_lines lines ($((total_bytes - shown_bytes)) of $total_bytes bytes)"
+    fi
 }
 
 # The remote's default branch, from what the remote says (a name it chooses: checked)
@@ -1228,8 +1240,16 @@ create_from_remote() {
         if [ -n "$old" ] && defs_git cat-file -e "$old^{tree}" 2> /dev/null; then
             echo
             echo "The .devvm/ differs from the one trusted before for this remote. The difference:"
-            defs_git diff --text --no-ext-diff --no-textconv --no-color "$old" "$tree" -- 2> /dev/null | show_text 300
-            echo "All of it: git -C $DEFS_GIT diff --text --no-ext-diff --no-textconv $old $tree | cat -v"
+            show_diff "$old" "$tree"
+            # Said directly above the question, so that a cut is not missed; a "y" stays
+            # possible, as it is after a difference read in full elsewhere
+            if [ -n "$DIFF_CUT" ]; then
+                echo
+                echo "The difference above is cut: $DIFF_CUT are not shown. Read all of it before you answer:"
+            else
+                echo "All of it:"
+            fi
+            echo "    git -C $DEFS_GIT diff --text --no-ext-diff --no-textconv $old $tree | cat -v"
         else
             echo "Files of .devvm/, not trusted yet:"
             while read -r _ _ size path; do printf '  %8s  %s\n' "$size" "$path"; done <<< "$entries"

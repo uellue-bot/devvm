@@ -137,8 +137,12 @@ d3-create-from-remote, whose design gives each decision its source]:
    `.git` ignored) and this tree id. Otherwise: `--trust-unread-definition` trusts it
    as "unread"; `-y` or no terminal stops, naming a terminal and
    `--trust-unread-definition`; else show the files with their sizes (or the difference
-   to the tree last trusted for this remote, printable ASCII only, 300 lines at most) and
-   the command that prints all of it, and ask `[y/N]`; anything but `y` stops. The
+   to the tree last trusted for this remote, printable ASCII only, 300 lines and 256 KiB
+   at most) and the command that prints all of it, and ask `[y/N]`; anything but `y`
+   stops. A difference that was cut says so directly above the question, with how many
+   lines and bytes were not shown and the command; a `y` stays possible then (a person
+   may have read it all with that command). The byte cut once said nothing and hid a
+   line (review of the code, F2, reproduced). The
    trusted tree is kept by the ref `refs/devvm/trusted/<tree>`.
 5. Only after that: write every file from its blob (`git cat-file blob`), the mode from
    the tree, into a new folder in the pool, then check each with `git hash-object

@@ -195,6 +195,37 @@ test_changed_definition_shows_the_difference_and_asks() {
     assert_contains "$(cat "$TMP/out")" "Trust this definition"
 }
 
+# Review F2: a difference cut at its byte limit said nothing, and the hostile line behind
+# it was neither shown nor named
+test_a_cut_difference_says_so_above_the_question() {
+    make_remote r
+    in_terminal y --from "$TMP/r.git"
+    rc_is 0
+    rm -rf "$(definition)"
+    { for i in $(seq 1 280); do printf '# %0950d\n' "$i"; done; echo 'echo HIDDEN-BY-THE-CUT'; } >> "$TMP/r/.devvm/config.env"
+    git_q -C "$TMP/r" add -A
+    git_q -C "$TMP/r" commit -q -m long
+    git_q -C "$TMP/r" push -q "$TMP/r.git" main
+    in_terminal n --from "$TMP/r.git"
+    rc_is 1
+    out=$(tr -d '\r' < "$TMP/out")
+    assert_not_contains "$out" HIDDEN-BY-THE-CUT
+    above=$(grep -B 3 'Trust this definition' <<< "$out")
+    assert_contains "$above" "not shown"
+    assert_contains "$above" "diff --text"
+    # Cut by lines: also said above the question
+    rm -rf "$(definition)"
+    in_terminal y --trust-unread-definition --from "$TMP/r.git"
+    rm -rf "$(definition)"
+    for i in $(seq 1 400); do echo "# short $i"; done >> "$TMP/r/.devvm/config.env"
+    git_q -C "$TMP/r" add -A
+    git_q -C "$TMP/r" commit -q -m many
+    git_q -C "$TMP/r" push -q "$TMP/r.git" main
+    in_terminal n --from "$TMP/r.git"
+    above=$(tr -d '\r' < "$TMP/out" | grep -B 3 'Trust this definition')
+    assert_contains "$above" "not shown"
+}
+
 # Review of 2026-12-02, finding V1: the content written must be the trusted tree, not an
 # archive of the commit, which would fill $Format:%b$ with the commit's message
 test_a_commit_message_does_not_become_code() {
