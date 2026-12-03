@@ -257,7 +257,8 @@ The first push creates the checkout on that branch and initialises the submodule
 their URLs. Later pushes of other branches only create them; check them out in the VM
 as usual. Pushing to the branch that is checked out in the VM updates its working tree
 if that is clean, and is refused otherwise; a push that is not a fast-forward is refused
-as well.
+as well, and devvm then names `devvm fetch`: fetch the VM's commits, merge or rebase,
+push again. `fetch` before the first push says that the VM has no checkout yet.
 
 SSH to the VM is verified, not trust-on-first-use: `create` generates an ed25519 host
 key in `DEVVM_POOL_DIR` and hands it to cloud-init, and all connections check against it

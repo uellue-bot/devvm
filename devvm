@@ -1441,7 +1441,12 @@ cmd_push() {
     new=$(vm_ssh "{ test -d $r/.git || { git init -q -b $b $r &&
         git -C $r config receive.denyCurrentBranch updateInstead; }; } &&
         { git -C $r rev-parse -q --verify HEAD > /dev/null || echo new; }")
-    vm_git push "$DEVVM_VM_USER@$ip:$DEVVM_VM_REPO" "$ref:refs/heads/$branch"
+    vm_git push "$DEVVM_VM_USER@$ip:$DEVVM_VM_REPO" "$ref:refs/heads/$branch" || {
+        local rc=$?
+        echo "If git rejected the push because the VM's branch has commits that are not here:" >&2
+        echo "get them with: $(prog_for_vm) fetch (they arrive as $DEVVM_VM_NAME/$branch), merge or rebase, push again." >&2
+        exit "$rc"
+    }
     if [ "$new" = new ]; then
         vm_ssh "cd $r && git reset -q --hard &&
             { git submodule update --init || echo 'Warning: not all submodules could be fetched' >&2; }"
@@ -1449,10 +1454,17 @@ cmd_push() {
 }
 
 cmd_fetch() {
-    local ip
+    local ip rc=0
     require_repo
     require_unshared fetch
     ip=$(require_ip)
+    # Exit 1 is the test's answer; any other (ssh's 255) is a connection problem, already shown
+    vm_ssh "test -d $(printf %q "$DEVVM_VM_REPO")/.git" || rc=$?
+    if [ "$rc" = 1 ]; then
+        echo "No checkout ~/$DEVVM_VM_REPO in $DEVVM_VM_NAME yet; nothing to fetch. Make it with: $(prog_for_vm) push" >&2
+        exit 1
+    fi
+    [ "$rc" = 0 ] || exit "$rc"
     vm_git fetch "$DEVVM_VM_USER@$ip:$DEVVM_VM_REPO" "+refs/heads/*:refs/remotes/$DEVVM_VM_NAME/*"
 }
 

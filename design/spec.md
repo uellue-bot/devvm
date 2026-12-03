@@ -315,6 +315,9 @@ names `create`; `start` on a running VM says "already running"; the help lists
 From the trial of 2026-12-01 [uellue-bot/devvm#10]: a hint that names a command for the
 VM spells `-n NAME` when the name came from `-n` or the environment (`create`'s,
 `next_steps`' and `setup-dev`'s), because the VM of the checkout is another one then.
+A rejected `push` (also the one inside `test`) adds a line that names `fetch`; `fetch`
+looks for the checkout in the VM first and says there is none yet, with `push` as the
+way to make it, instead of git's "does not appear to be a git repository".
 
 ## Install and update
 
