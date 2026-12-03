@@ -239,9 +239,13 @@ decision its source; the principal's answers 74 and 76 there]
 - **Read first, fail closed.** For a command (not the usage), start-up reads the mark of
   the VM named by `-n`, the environment or `devvm use` before any project file:
   `virsh list --all --name`, then `virsh metadata --uri META_URI` (C locale). A VM that
-  is not listed has none; a read that succeeds without the element, or libvirt's
-  "metadata not found", means an ordinary VM; any other failure of either call stops the
-  command and says so. A marked VM never reads the current folder's `.devvm/`. The
+  is not listed has none. A read that succeeds with exactly `<agent-machine/>` (blank
+  lines aside) means an agent machine; one that succeeds with anything else that does not
+  name `agent-machine` (an ordinary VM's workspace, or the empty line of libvirt 11.3.0
+  without the element) an ordinary VM. A read that fails means an ordinary VM only when
+  all it printed, blank lines aside, is libvirt's `error: metadata not found: Requested
+  metadata element is not present`; any other result of either call stops the command
+  and says so. A marked VM never reads the current folder's `.devvm/`. The
   result is kept in `VM_MARK`, unset at the top (an exported value is not taken), and
   read-only right after the read when devvm runs as a command. A VM named by the
   checkout's settings or branch has its mark read after the project's `config.env`, and

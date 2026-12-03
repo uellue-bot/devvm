@@ -34,6 +34,7 @@ libvirt_stub() {
                         printf '%s\n' "${@: -1}" > "$l/$2.meta" ;;
                     *)
                         [ ! -e "$l/fail-read" ] || { echo "error: internal error: stub cannot read" >&2; return 1; }
+                        [ ! -e "$l/fail-read-text" ] || { cat "$l/fail-read-text" >&2; return 1; }
                         if [ -s "$l/$2.meta" ]; then cat "$l/$2.meta"
                         else echo "error: metadata not found: Requested metadata element is not present" >&2; return 1; fi ;;
                 esac ;;
@@ -396,6 +397,38 @@ test_a_mark_that_cannot_be_read_stops_the_command() {
         [ ! -e "$TMP/connected" ] || fail "$c connected"
     done
     assert_contains "$(cat "$TMP/libvirt/vms")" $VM
+}
+
+# A failed read is "no mark" only with libvirt's own message for it, the whole of it
+test_a_failed_read_that_mentions_metadata_not_found_stops_the_command() {
+    set_site DEVVM_SSH_FORWARD_AGENT=1
+    libvirt_stub
+    ssh_stub
+    mark_vm $VM
+    stored_definition $VM agent=1
+    local text
+    for text in "error: operation failed: metadata not found in cache, daemon busy" \
+        "error: metadata not found: Requested metadata element is not present, try again" \
+        $'error: internal error: busy\nerror: metadata not found: Requested metadata element is not present'; do
+        printf '%s\n' "$text" > "$TMP/libvirt/fail-read-text"
+        rm -f "$TMP/connected"
+        run_devvm -n $VM ssh -A true
+        [ "$RC" -ne 0 ] || fail "ssh -A went on after [$text]: $(cat "$TMP/out")"
+        assert_contains "$(cat "$TMP/out")" "Cannot read whether $VM is an agent machine"
+        [ ! -e "$TMP/connected" ] || fail "connected after [$text]"
+    done
+}
+
+# libvirt's message without the element: an ordinary VM
+test_libvirts_message_for_no_element_is_an_ordinary_vm() {
+    set_site DEVVM_SSH_FORWARD_AGENT=1
+    libvirt_stub
+    ssh_stub
+    plain_vm $VM
+    printf '%s\n' "error: metadata not found: Requested metadata element is not present" "" > "$TMP/libvirt/fail-read-text"
+    run_devvm -n $VM ssh -A true
+    assert_eq "$RC" 0 "status: $(cat "$TMP/out")"
+    assert_contains "$(cat "$TMP/connected")" "-A"
 }
 
 test_libvirt_that_cannot_list_stops_the_command() {

@@ -71,11 +71,18 @@ vm_mark() {   # VM URI
         echo none
         return
     fi
+    # Success: the element as create writes it, or something else (an ordinary VM's
+    # workspace, or nothing: libvirt 11.3.0 prints an empty line without the element).
+    # Failure: an ordinary VM only with libvirt's own message for a missing element, the
+    # whole of what it printed but blank lines.
     if out=$(LC_ALL=C LIBVIRT_DEFAULT_URI=$2 virsh metadata "$1" --uri "$META_URI" 2>&1); then
-        case $out in *"<agent-machine"*) echo agent ;; *) echo ordinary ;; esac
+        if [ "$(grep -v '^[[:space:]]*$' <<< "$out")" = "<agent-machine/>" ]; then echo agent; return; fi
+        case $out in *agent-machine*) ;; *) echo ordinary; return ;; esac
+    fi
+    if [ "$(grep -v '^[[:space:]]*$' <<< "$out")" = "error: metadata not found: Requested metadata element is not present" ]; then
+        echo ordinary
         return
     fi
-    case $out in *"metadata not found"*) echo ordinary; return ;; esac
     echo "Cannot read whether $1 is an agent machine (from libvirt's metadata of the VM); nothing was done. libvirt said:" >&2
     printf '%s\n' "${out:0:1000}" | LC_ALL=C tr -c '\012\040-\176' '?' >&2
     exit 1

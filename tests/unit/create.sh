@@ -166,7 +166,7 @@ test_setup_dev_hint_names_the_vm_given_with_n() {
     . "$DEVVM" -n other
     vm_run() { :; }
     require_vm() { :; }
-    virsh() { [ "$1" != list ] || echo other; [ "$1" != metadata ] || { echo "error: metadata not found" >&2; return 1; }; }
+    virsh() { [ "$1" != list ] || echo other; [ "$1" != metadata ] || { echo "error: metadata not found: Requested metadata element is not present" >&2; return 1; }; }
     out=$(cmd_setup_dev)
     assert_contains "$out" "Next: $PROG -n other ssh"
     assert_contains "$out" "$PROG -n other snapshot dev, and later $PROG -n other reset dev"

@@ -258,7 +258,7 @@ fresh_run_dash_a() {
     export TMP
     out=$(bash -c '. "$1"; PATH=$TMP/bin:$PATH
         require_vm() { :; }; require_ip() { echo 192.0.2.1; }; write_known_hosts() { :; }
-        virsh() { [ "$1" != list ] || echo "$DEVVM_VM_NAME"; [ "$1" != metadata ] || { echo "error: metadata not found" >&2; return 1; }; }
+        virsh() { [ "$1" != list ] || echo "$DEVVM_VM_NAME"; [ "$1" != metadata ] || { echo "error: metadata not found: Requested metadata element is not present" >&2; return 1; }; }
         cmd_ssh -A true' _ "$DEVVM" 2>&1) && fail "allowed: $out"
     assert_contains "$out" "${2:-ssh -A is refused}"
 }

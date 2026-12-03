@@ -76,7 +76,7 @@ stubs() {
     virsh() {
         case $1 in
             list) echo "$VM" ;;
-            metadata) if [ -n "$MARK" ]; then echo "$MARK"; else echo "error: metadata not found" >&2; return 1; fi ;;
+            metadata) if [ -n "$MARK" ]; then echo "$MARK"; else echo "error: metadata not found: Requested metadata element is not present" >&2; return 1; fi ;;
         esac
     }
     require_vm() { :; }
@@ -383,7 +383,8 @@ test_what_comes_back_from_the_vm_is_bounded_in_size() {
     export -f tar
     setup_dev
     assert_eq "$RC" 0 "status of setup-dev: $(cat "$TMP/out")"
-    [ "$(tr -cd x < "$TMP/out" | wc -c)" -le 100 ] || fail "more than 100 bytes: $(tr -cd x < "$TMP/out" | wc -c)"
+    ! grep -q 'x\{101\}' "$TMP/out" || fail "more than 100 bytes: $(grep -o 'xx*' "$TMP/out" | wc -L)"
+    grep -q 'x\{90\}' "$TMP/out" || fail "the first 100 bytes are missing"
     assert_contains "$(cat "$TMP/out")" "enrolment ran"
 }
 
