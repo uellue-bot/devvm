@@ -448,6 +448,30 @@ test_out_links_that_lead_out_of_the_copy_are_named() {
     assert_contains "$out" "f1/abs -> /etc/passwd"
 }
 
+# The check of links that lead out is made on the folder the copy really lands in, also
+# where DEST passes through a link of the person's (review of 2026-12-03: x/d/../n
+# wrote n/l -> ../../up2, which ./n refused)
+test_out_a_link_that_leads_out_is_refused_through_a_linked_dest() {
+    . "$DEVVM"; stub_vm
+    mkdir -p "$TMP/vm/out" "$TMP/w/real/deep"; ln -s ../../up2 "$TMP/vm/out/l"
+    ln -s real/deep x
+    assert_fails cmd_cp :out x/../n
+    assert_contains "$(cat "$TMP/out")" "l -> ../../up2"
+    [ ! -e real/n ] || fail "written: $(ls -A real)"
+    assert_not_contains "$(cat "$TMP/out")" "No such file"
+    no_stage_left
+}
+
+# A find that fails while links are looked for stops the copy
+test_out_links_cannot_be_listed() {
+    . "$DEVVM"; stub_vm
+    mkdir -p "$TMP/vm/out"; ln -s ../../up2 "$TMP/vm/out/l"
+    find() { if [ "${2:-}" = -type ] && [ "${3:-}" = l ]; then echo "find: no" >&2; return 1; fi; command find "$@"; }
+    assert_fails cmd_cp :out ./n
+    [ ! -e n ] || fail "written: $(ls -A n)"
+    no_stage_left
+}
+
 test_out_a_read_only_folder() {
     . "$DEVVM"; stub_vm
     mkdir -p "$TMP/vm/ro/sub"; echo a > "$TMP/vm/ro/sub/a"; chmod 555 "$TMP/vm/ro/sub"

@@ -1786,18 +1786,22 @@ cp_target() {   # DEST KIND CONTENTS NAME
 # copied entry in ROOT, "." for a folder's contents. As docker cp does, a relative link
 # whose target lies outside ROOT is refused (tried with Docker 26.1.5: "invalid
 # symlink"); an absolute one, or one that leads out of COPY, is kept. Prints a line
-# "refused: REL -> TARGET" or "kept: REL -> TARGET" for each; fails if one is refused.
-# Lexical, as docker's check is: the links are not followed. Also runs in the VM.
+# "refused: REL -> TARGET" or "kept: REL -> TARGET" for each; returns 1 if one is
+# refused, 2 if the links cannot be listed. ROOT itself is resolved with its links
+# followed: DEST can pass through a link of the person's, and the check must be made
+# where the copy really lands (review of 2026-12-03: x/d/../n slipped past it). Below
+# ROOT it is lexical, as docker's check is: the links are not followed. Also runs in
+# the VM.
 cp_links() {   # ROOT COPY
     local root copy rel t abs refused=0
-    root=$(realpath -m -s -- "$1")
-    copy=$(realpath -m -s -- "$1/$2")
+    root=$(realpath -e -- "$1") || return 2
+    copy=$(realpath -m -s -- "$root/$2") || return 2
     while IFS= read -r -d '' rel; do
-        t=$(readlink -- "$root/$rel")
+        t=$(readlink -- "$root/$rel") || return 2
         case $t in
             /*) echo "kept: $rel -> $t" ;;
             *)
-                abs=$(realpath -m -s -- "$root/$(dirname -- "$rel")/$t")
+                abs=$(realpath -m -s -- "$root/$(dirname -- "$rel")/$t") || return 2
                 case $abs/ in
                     "$copy"/*) ;;
                     "$root"/*) echo "kept: $rel -> $t" ;;
@@ -1805,6 +1809,7 @@ cp_links() {   # ROOT COPY
                 esac ;;
         esac
     done < <(find "$root" -type l -printf '%P\0')
+    wait "$!" || return 2
     [ "$refused" = 0 ]
 }
 
@@ -1834,7 +1839,12 @@ trap 'chmod -R u+rwX -- "$stage"; rm -rf -- "${stage:?}"' EXIT
 entry=$name copy=$name
 if [ "$contents" = 1 ]; then entry=c copy=.; mkdir "$stage/c"; fi
 tar -x -C "$stage${contents:+/c}" --warning=no-timestamp
-if ! links=$(cp_links "$stage${contents:+/c}" "$copy"); then
+rc=0
+links=$(cp_links "$stage${contents:+/c}" "$copy") || rc=$?
+if [ "$rc" = 2 ]; then
+    echo "stopped: the links in what was sent cannot be listed; nothing was written."
+    exit 1
+elif [ "$rc" != 0 ]; then
     echo "stopped: a relative link leads out of the folder the copy goes into, which docker cp refuses too; nothing was written:"
     printf '%s\n' "$links" | sed -n 's/^refused: //p'
     exit 1
@@ -2000,9 +2010,14 @@ cp_out() {   # PATH (in the VM) DEST
         exit 1
     fi
     # Links that lead out of the folder the copy goes into, as docker cp refuses them
-    local copy=$entry
+    local copy=$entry rc=0
     [ "$contents" != 1 ] || copy=.
-    if ! cp_links "$CP_STAGE${contents:+/c}" "$copy" > "$CP_TMP/links"; then
+    cp_links "$CP_STAGE${contents:+/c}" "$copy" > "$CP_TMP/links" 2> "$CP_TMP/find" || rc=$?
+    if [ "$rc" = 2 ]; then
+        echo "$PROG cp: the links in what $DEVVM_VM_NAME sent cannot be listed; nothing was written. find said:" >&2
+        cp_print_vm_text "$CP_TMP/find"
+        exit 1
+    elif [ "$rc" != 0 ]; then
         echo "$PROG cp: stopped: a relative link from $DEVVM_VM_NAME leads out of the folder the copy goes into, which docker cp refuses too; nothing was written:" >&2
         sed -n 's/^refused: //p' "$CP_TMP/links" > "$CP_TMP/refused"
         cp_print_vm_text "$CP_TMP/refused"
