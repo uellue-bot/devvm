@@ -202,6 +202,20 @@ test_the_answers_are_written_quoted() {
     grep -qx "DEVVM_AGENT_ACCOUNT='other-bot'" "$(site)" || fail "changed account: $(cat "$(site)")"
 }
 
+# A copy of site.env that fails stops setup by its own check, also without errexit:
+# the lines it does not ask about are not lost
+test_a_failed_copy_of_site_env_loses_no_line() {
+    . "$DEVVM"
+    chmod o+x "$TMP"
+    echo "DEVVM_RAM_MB=1234" >> "$(site)"
+    cp "$(site)" "$TMP/before"
+    cp() { echo "cp: stub" >&2; return 1; }
+    printf '%s\n' "" "" y "" > "$TMP/answers"
+    assert_fails cmd_setup < "$TMP/answers"
+    unset -f cp
+    cmp "$TMP/before" "$(site)" || fail "site.env changed: $(diff "$TMP/before" "$(site)")"
+}
+
 test_a_link_at_site_env_is_refused() {
     chmod o+x "$TMP"
     mkdir "$TMP/dotfiles"

@@ -268,8 +268,14 @@ setup_comment() {   # NAME
 setup_update() {   # POOL KEY AGENT ACCOUNT, then their old values
     local names=(DEVVM_POOL_DIR DEVVM_SSH_PUBKEY_FILE DEVVM_AGENT_DEFAULT DEVVM_AGENT_ACCOUNT)
     local new=("$1" "$2" "$3" "$4") old=("$5" "$6" "$7" "$8") changed=() i tmp line found last
-    tmp=$(as_user mktemp "$SITE_ENV.XXXXXX")
-    as_user cp -- "$SITE_ENV" "$tmp"
+    # Its own checks, also where errexit is off: an empty copy would lose every line that
+    # setup does not ask about
+    tmp=$(as_user mktemp "$SITE_ENV.XXXXXX") || { echo "Cannot make a file beside $SITE_ENV; nothing was written" >&2; exit 1; }
+    if ! as_user cp -- "$SITE_ENV" "$tmp"; then
+        rm -f -- "${tmp:?}"
+        echo "Cannot copy $SITE_ENV; nothing was written" >&2
+        exit 1
+    fi
     for i in 0 1 2 3; do
         [ "${new[i]}" != "${old[i]}" ] || continue
         changed+=("${names[i]}")
@@ -1801,12 +1807,18 @@ create_from_remote() {
     fi
 
     # Only now: the files, written from the trusted tree's blobs and checked by id
-    FROM_TMP_DIR=$(as_user mktemp -d "$DEVVM_POOL_DIR/.definition-XXXXXX")
-    as_user mkdir "$FROM_TMP_DIR/.devvm"
-    [ -z "$tree" ] || definition_write "$entries" "$FROM_TMP_DIR/.devvm"
+    # Each step with its own check, also where errexit is off: an empty FROM_TMP_DIR
+    # would write at /, and a VM would be made without its definition
+    FROM_TMP_DIR=$(as_user mktemp -d "$DEVVM_POOL_DIR/.definition-XXXXXX") || {
+        FROM_TMP_DIR=''
+        echo "Cannot make a folder for the definition in $DEVVM_POOL_DIR; nothing was made." >&2
+        exit 1
+    }
+    as_user mkdir "$FROM_TMP_DIR/.devvm" || exit 1
+    [ -z "$tree" ] || definition_write "$entries" "$FROM_TMP_DIR/.devvm" || exit 1
     printf '%s\n' "# Where devvm create --from took the definition of $DEVVM_VM_NAME. Read by devvm, never sourced." \
         "remote=$from" "commit=$commit" "tree=$tree" "work=$work" "branch=$branch" "repo=$repo" "agent=$agent" "date=$(date -Is)" |
-        as_user tee "$FROM_TMP_DIR/source" > /dev/null
+        as_user tee "$FROM_TMP_DIR/source" > /dev/null || exit 1
     if [ -n "$how" ]; then
         defs_lock
         defs_git update-ref "refs/devvm/trusted/$tree" "$tree"
@@ -1815,7 +1827,7 @@ create_from_remote() {
             as_user tee -a "$TRUST_FILE" > /dev/null
         printf '%s\t%s\t%s\t%s\t%s\n' "$key" "$tree" "$commit" "$(date -Is)" "$how" | as_user tee -a "$TRUST_FILE" > /dev/null
     fi
-    as_user mv -T -- "$FROM_TMP_DIR" "$def"
+    as_user mv -T -- "$FROM_TMP_DIR" "$def" || exit 1
     FROM_TMP_DIR='' FROM_DEF_MADE=1
     echo "Stored the definition at $def"
     local rc=0
@@ -2006,12 +2018,17 @@ cmd_create() {
     as_user mkdir -p "$BASE_DIR"
 
     if [ ! -f "$BASE_DIR/$IMAGE_FILE" ]; then
-        as_user curl -fL -o "$BASE_DIR/$IMAGE_FILE.part" "$IMAGE_URL/$IMAGE_FILE"
-        as_user curl -fL -o "$BASE_DIR/SHA512SUMS" "$IMAGE_URL/SHA512SUMS"
-        (cd "$BASE_DIR" &&
+        # Each step with its own check, also where errexit is off: an image that does not
+        # match its checksum is never installed
+        as_user curl -fL -o "$BASE_DIR/$IMAGE_FILE.part" "$IMAGE_URL/$IMAGE_FILE" || exit 1
+        as_user curl -fL -o "$BASE_DIR/SHA512SUMS" "$IMAGE_URL/SHA512SUMS" || exit 1
+        if ! (cd "$BASE_DIR" &&
             grep " $IMAGE_FILE\$" SHA512SUMS | sed "s|$IMAGE_FILE\$|$IMAGE_FILE.part|" |
-            sha512sum -c -)
-        as_user mv "$BASE_DIR/$IMAGE_FILE.part" "$BASE_DIR/$IMAGE_FILE"
+            sha512sum -c -); then
+            echo "The download of $IMAGE_FILE does not match SHA512SUMS of $IMAGE_URL; it is not used. Run create again to download it again." >&2
+            exit 1
+        fi
+        as_user mv "$BASE_DIR/$IMAGE_FILE.part" "$BASE_DIR/$IMAGE_FILE" || exit 1
     fi
 
     # Copy-on-write overlay, the base image stays untouched
@@ -2496,7 +2513,12 @@ cmd_destroy() {
     if [ -n "$UNMARKED_AGENT" ] || vm_is_agent_machine "$DEVVM_VM_NAME"; then agent=1; fi
     snaps=$(virsh snapshot-list "$DEVVM_VM_NAME" --name | grep -c . || true)
     virsh destroy "$DEVVM_VM_NAME" &>/dev/null || true
-    virsh undefine "$DEVVM_VM_NAME" --managed-save --snapshots-metadata --remove-all-storage > /dev/null
+    # Its own check, also where errexit is off: without it the stored definition and the
+    # host key would go, and the VM left in libvirt would count as ordinary
+    if ! virsh undefine "$DEVVM_VM_NAME" --managed-save --snapshots-metadata --remove-all-storage > /dev/null; then
+        echo "Cannot remove $DEVVM_VM_NAME from libvirt; its host key and stored definition are kept. Try destroy again, or see: virsh dominfo $DEVVM_VM_NAME" >&2
+        exit 1
+    fi
     # The host key stays: a VM re-created under this name keeps its identity. Not that of
     # an agent machine: one made again under this name gets a new one (issue 7)
     rm -f "$KNOWN_HOSTS"

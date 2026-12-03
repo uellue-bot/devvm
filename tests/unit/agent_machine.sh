@@ -42,7 +42,8 @@ libvirt_stub() {
                         if [ -s "$l/$2.meta" ] && [[ " $* " == *" --uri https://devvm.invalid/1 "* ]]; then cat "$l/$2.meta"
                         else echo "error: metadata not found: Requested metadata element is not present" >&2; return 1; fi ;;
                 esac ;;
-            undefine) grep -vxF -- "$2" "$l/vms" > "$l/vms.new" || true
+            undefine) [ ! -e "$l/fail-undefine" ] || { echo "error: Failed to undefine domain: stub" >&2; return 1; }
+                      grep -vxF -- "$2" "$l/vms" > "$l/vms.new" || true
                       mv "$l/vms.new" "$l/vms"; rm -f "$l/$2.meta" ;;
             dumpxml|snapshot-list|domblklist) ;;
         esac
@@ -748,6 +749,22 @@ test_destroy_removes_the_host_key_of_an_agent_machine() {
     [ ! -e "$TMP/pool/$VM.hostkey" ] || fail "the host key is kept"
     [ ! -e "$TMP/pool/$VM.hostkey.pub" ] || fail "the public host key is kept"
     assert_contains "$(cat "$TMP/out")" "host key"
+}
+
+# A failed undefine stops destroy by its own check, also without errexit: the stored
+# definition (agent=1) and the host key stay, so the VM does not count as ordinary
+test_a_failed_undefine_keeps_the_definition_and_the_host_key() {
+    libvirt_stub
+    mark_vm $VM
+    stored_definition $VM agent=1
+    : > "$TMP/pool/$VM.hostkey"
+    . "$DEVVM" -n $VM
+    : > "$TMP/libvirt/fail-undefine"
+    assert_fails cmd_destroy -y
+    assert_contains "$(cat "$TMP/out")" "Failed to undefine domain: stub"
+    [ -e "$TMP/pool/$VM.definition" ] || fail "the definition is gone"
+    [ -e "$TMP/pool/$VM.hostkey" ] || fail "the host key is gone"
+    assert_not_contains "$(cat "$TMP/out")" "Destroyed"
 }
 
 test_destroy_keeps_the_host_key_of_an_ordinary_vm() {

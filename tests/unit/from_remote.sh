@@ -335,6 +335,23 @@ test_a_vm_that_was_not_made_leaves_no_definition() {
     [ -e "$(definition)" ] || fail "definition removed although libvirt could not say"
 }
 
+# A folder for the definition that cannot be made stops create by its own check, also
+# without errexit: no VM is made without its definition, and nothing is written at /
+# (the empty name of the folder). A commit without .devvm/: no check of written files
+# would stop create later.
+test_a_definition_that_cannot_be_stored_makes_no_vm() {
+    git_q init -q -b main "$TMP/r"
+    git_q -C "$TMP/r" commit -q --allow-empty -m empty
+    git_q clone -q --bare "$TMP/r" "$TMP/r.git"
+    . "$DEVVM" -n $VM; stub_from
+    mktemp() { case "$*" in *.definition-*) echo "mktemp: stub" >&2; return 1 ;; esac; command mktemp "$@"; }
+    assert_fails cmd_create --from "$TMP/r.git" --work $WORK < /dev/null
+    assert_contains "$(cat "$TMP/out")" "mktemp: stub"
+    assert_not_contains "$(cat "$TMP/out")" "/.devvm"
+    assert_not_contains "$(cat "$TMP/calls")" child
+    [ ! -e "$(definition)" ] || fail "definition stored"
+}
+
 test_executable_bit_comes_from_the_mode() {
     make_remote r
     chmod +x "$TMP/r/.devvm/commands.sh"
