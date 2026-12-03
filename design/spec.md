@@ -175,11 +175,21 @@ Main settings: `VM_PREFIX` (default `<main repository name>-`), `VM_NAME`, `VCPU
   `-o` in any order and also after the host or inside a group (`-tA`). So `devvm ssh`
   with arguments that begin with an option asks `ssh -G` (same options and arguments)
   and refuses unless forwardx11 and permitlocalcommand are `no` and forwardagent is
-  `no`, or `-A` is allowed: `DEVVM_SSH_FORWARD_AGENT=1`, read from `site.env` only (it
-  is saved after `site.env` and restored after the project's file and the environment),
-  then with a one-line warning. Into an agent machine (d7) `-A` is refused whatever
-  the line says; until d7 exists, `vm_is_agent_machine` answers no. Port forwardings
-  are not touched (the README documents `-L`). [uellue-bot/devvm#4; owner, 2026-12-02]
+  `no`, or `-A` is allowed: `DEVVM_SSH_FORWARD_AGENT=1`, read from `site.env` only, by a
+  subshell that sources the file itself after the environment is restored, then with a
+  one-line warning. Also tried: a `ForwardAgent` with a socket path or a variable name
+  in the configuration beats `-o ForwardAgent=no`, so every connection (`vm_ssh`,
+  `vm_git`) asks `ssh -G` first, once per run for the same arguments; only `no` passes
+  without the site's line, `yes` means `-A`, any other value is refused, naming the line.
+  `-V` and `-Q` print no configuration and are told so. Into an agent machine (d7) `-A`
+  is refused whatever the line says; until d7 exists, `vm_is_agent_machine` answers no.
+  Port forwardings are not touched (the README documents `-L`); a Unix-socket forward
+  (`-R /tmp/a.sock:$SSH_AUTH_SOCK`) does what `-A` does and is not refused. `HOME` set
+  to a folder with another `site.env` is the user's own doing and accepted. A project's
+  `commands.sh` is code that devvm runs and can set the line; guarding that is the trust
+  question of `create --from` (d3). `-K` (GSSAPI delegation) is outside the three
+  options. `SSH_PREFIX` is set empty at the top and never taken from the environment.
+  [uellue-bot/devvm#4; owner, 2026-12-02; review of the draft]
 
 ## wait
 
