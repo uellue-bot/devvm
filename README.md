@@ -68,7 +68,10 @@ limit it exceeds; a project's `config.env` cannot raise them. By default there i
 limit. `create` prints the size of the VM it creates.
 
 `DEVVM_POOL_DIR` needs about 100 GB of free space per VM, must be writable by you and
-traversable by the `libvirt-qemu` user; `setup` creates it or tells you how. The Debian
+traversable by the `libvirt-qemu` user, which includes every folder above it: under a
+home folder of mode 0700, run `chmod o+x` on that folder or put the pool outside the home
+folder (`setup` names the first folder that others cannot search). `setup` creates the
+pool or tells you how. The Debian
 cloud image is pinned to a release (`DEVVM_IMAGE_RELEASE`) and verified against the
 release's `SHA512SUMS`; bump it deliberately, test runs are then reproducible. After a
 bump, `devvm prune` deletes downloaded images that no VM uses any more.

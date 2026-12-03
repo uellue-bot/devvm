@@ -284,6 +284,11 @@ takes precedence, since it predates the built-in command.
 
 ## Privileges
 
+- `setup` makes the pool searchable by others (`o+x`) and walks the folders above it
+  from `/`: the first one others cannot search (a home folder of mode 0700) is named in
+  a warning, with the two ways out (`chmod o+x` on it, or a pool outside the home
+  folder); without that, qemu fails at the first `create` with a permission error.
+  [uellue-bot/devvm#10, trial of 2026-12-01]
 - Without root, the user must be in the `libvirt` group; otherwise devvm prints how to
   join it (or to log in again if the group was added after login). Usage text needs no
   group.

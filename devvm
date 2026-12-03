@@ -86,6 +86,21 @@ cmd_setup() {
         exit 1
     fi
     chmod o+x "$pool" 2>/dev/null || true   # libvirt-qemu must be able to traverse it
+    # ... and every folder above it, e.g. a home folder of mode 0700: from / downwards,
+    # the first one others cannot search
+    local dir='' parts
+    IFS=/ read -ra parts <<< "$pool"
+    for f in "${parts[@]}"; do
+        [ -n "$f" ] || continue
+        dir=$dir/$f
+        [ "$dir" = "$pool" ] && break
+        if [ $(( 0$(stat -c %a "$dir") & 1 )) -eq 0 ]; then
+            echo "Warning: libvirt-qemu cannot reach $pool: others cannot search $dir (mode $(stat -c %a "$dir"))." >&2
+            echo "Either run: chmod o+x $dir" >&2
+            echo "or put the pool outside the home folder, e.g. /var/lib/libvirt/images/devvm." >&2
+            break
+        fi
+    done
     as_user mkdir -p "$(dirname "$SITE_ENV")"
     as_user tee "$SITE_ENV" > /dev/null <<EOF
 # Site-specific settings for devvm, written by \`devvm setup\` on $(date -I).
