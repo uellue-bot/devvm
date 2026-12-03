@@ -120,7 +120,8 @@ Main settings: `VM_PREFIX` (default `<main repository name>-`), `VM_NAME`, `VCPU
 - The host's git `user.name` and `user.email`; login shells `cd` into the workspace,
   through `/etc/profile.d/devvm-workspace.sh`. `devvm ssh CMD` sources the same script
   before CMD, so that it starts where a login does, also on a VM named with `-n`.
-  Arguments that begin with `-` go to ssh unchanged, since only ssh knows where the
+  Arguments that begin with `-` go to ssh, after a check of what ssh makes of them (see
+  "SSH and remote execution"), since only ssh knows where the
   command starts among its options; a VM without the script stays in the home
   directory. [owner, 2026-11-07, hallway test 2026-11-07]
 
@@ -155,6 +156,9 @@ Main settings: `VM_PREFIX` (default `<main repository name>-`), `VM_NAME`, `VCPU
 - All connections use `UserKnownHostsFile=<pool>/<name>.known_hosts`,
   `HostKeyAlias=<name>`, `StrictHostKeyChecking=yes`: verified from the first
   connection and independent of the DHCP address. [README]
+- All connections, git's too, start with `ForwardAgent=no`, `ForwardX11=no`,
+  `PermitLocalCommand=no`; with `ssh`, the first value obtained holds, so they beat
+  `~/.ssh/config`. [uellue-bot/devvm#4]
 - The private key beside `DEVVM_SSH_PUBKEY_FILE` (the same path without `.pub`), when it
   exists, is passed with `-i` to every connection, also git's. Without it, ssh offers
   only the keys of `~/.ssh` and of an agent, so a key elsewhere would fail with
@@ -164,8 +168,18 @@ Main settings: `VM_PREFIX` (default `<main repository name>-`), `VM_NAME`, `VCPU
 - `vm_run SCRIPT ARGS` sends a local script as an argument of `bash -c`, not on stdin:
   a command in it that reads stdin (`docker compose exec` without `-T`) would swallow
   the rest of the script. [39a94bc]
-- No agent forwarding: while a forwarded session is open, every process of the VM user,
-  including an agent in another terminal, could push anywhere the key may push. [README]
+- No agent forwarding, enforced: while a forwarded session is open, every process of the
+  VM user, including an agent in another terminal, could push anywhere the key may push.
+  [README] What was tried with OpenSSH 10.0p2 and `ssh -G`: `-o ForwardAgent=no` holds
+  against a configuration file and against a later `-o`; the flags `-A` and `-X` beat
+  `-o` in any order and also after the host or inside a group (`-tA`). So `devvm ssh`
+  with arguments that begin with an option asks `ssh -G` (same options and arguments)
+  and refuses unless forwardx11 and permitlocalcommand are `no` and forwardagent is
+  `no`, or `-A` is allowed: `DEVVM_SSH_FORWARD_AGENT=1`, read from `site.env` only (it
+  is saved after `site.env` and restored after the project's file and the environment),
+  then with a one-line warning. Into an agent machine (d7) `-A` is refused whatever
+  the line says; until d7 exists, `vm_is_agent_machine` answers no. Port forwardings
+  are not touched (the README documents `-L`). [uellue-bot/devvm#4; owner, 2026-12-02]
 
 ## wait
 

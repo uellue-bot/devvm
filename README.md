@@ -271,6 +271,20 @@ open, every process of the VM user can use the agent socket, including a Claude 
 session in another terminal, and with it push anywhere your key may push. Pushing
 upstream from the host keeps the decision about what reaches upstream with you.
 
+devvm enforces this. Every connection it makes (`ssh`, `wait`, `push`, `fetch` and the
+rest) sets `ForwardAgent=no`, `ForwardX11=no` and `PermitLocalCommand=no` first, so a
+`ForwardAgent yes` in your `~/.ssh/config` does not reach a VM. `devvm ssh -X`, `-Y` and
+`-A` are refused; to allow `-A` on this workstation, add the line
+`DEVVM_SSH_FORWARD_AGENT=1` to `~/.config/devvm/site.env` (a project's `config.env` or
+the environment do not count). `devvm ssh -A` then forwards, with a warning; a plain
+`devvm ssh` still does not. Port forwardings (`-L`, `-R`, and such lines in your
+`~/.ssh/config`) are left as they are: a `RemoteForward` there still gives a VM a way
+to a port of your workstation. A plain `ssh` beside devvm is not covered.
+
+Try it: `devvm ssh -A true` is refused, and with `ForwardAgent yes` for all hosts in
+your `~/.ssh/config` and an agent running, `devvm ssh 'echo ${SSH_AUTH_SOCK:-none}'`
+prints `none`.
+
 ## Development with Claude Code
 
 ```

@@ -121,6 +121,10 @@ DEVVM_SSH_PUBKEY_FILE=$pubkey
 #DEVVM_MAX_VCPUS=8
 #DEVVM_MAX_RAM_MB=32768
 #DEVVM_MAX_DISK_GB=200
+
+# \`devvm ssh -A\` (agent forwarding into a VM) is refused unless this is 1. While such a
+# session is open, every process in the VM can use your keys. Only this file counts.
+#DEVVM_SSH_FORWARD_AGENT=1
 EOF
     echo "Wrote $SITE_ENV"
     if in_libvirt_group; then
@@ -231,12 +235,15 @@ else
 fi
 # The site's limits are the site's alone: the project's settings cannot raise them
 site_limits=$(declare -p DEVVM_MAX_VCPUS DEVVM_MAX_RAM_MB DEVVM_MAX_DISK_GB)
+# ssh -A is allowed by site.env alone: not by a project's file, not by the environment
+site_forward_agent=$DEVVM_SSH_FORWARD_AGENT
 if [ -n "$PROJECT_DIR" ] && [ -f "$PROJECT_DIR/config.env" ]; then
     # shellcheck source=/dev/null
     source "$PROJECT_DIR/config.env"
 fi
 eval "$site_limits"
 eval "$saved_env"
+DEVVM_SSH_FORWARD_AGENT=$site_forward_agent
 if [ -n "$REPO_ROOT" ]; then
     : "${DEVVM_VM_REPO:=$(repo_name)}"
     : "${DEVVM_VM_PREFIX:=$(default_prefix)}"
@@ -313,7 +320,11 @@ BASE_DIR=$DEVVM_POOL_DIR/base
 # VM's identity is known before the first connection and survives re-creation
 HOSTKEY=$DEVVM_POOL_DIR/$DEVVM_VM_NAME.hostkey
 KNOWN_HOSTS=$DEVVM_POOL_DIR/$DEVVM_VM_NAME.known_hosts
-SSH_OPTS="-o UserKnownHostsFile=$KNOWN_HOSTS -o HostKeyAlias=$DEVVM_VM_NAME -o StrictHostKeyChecking=yes"
+# The first three options hold against the user's ~/.ssh/config (the first value ssh
+# obtains is used); only the flags -A, -X, -Y beat them, which cmd_ssh checks
+# [uellue-bot/devvm#4]
+SSH_OPTS="-o ForwardAgent=no -o ForwardX11=no -o PermitLocalCommand=no"
+SSH_OPTS="$SSH_OPTS -o UserKnownHostsFile=$KNOWN_HOSTS -o HostKeyAlias=$DEVVM_VM_NAME -o StrictHostKeyChecking=yes"
 # ssh offers only the keys of ~/.ssh and of an agent unless told: name the private key
 # that lies beside the public one, wherever it is (setup refuses whitespace in the path)
 SSH_KEY=${DEVVM_SSH_PUBKEY_FILE%.pub}
@@ -354,8 +365,10 @@ named after the branch, unless set with: $PROG use VM
                     at $DEVVM_WORKSPACE_ROOT/<folder> unless DEVVM_SHARE_WORKSPACE=0, and DEVVM_MOUNTS;
                     then waits for it (as wait) and takes snapshot "clean", unless --no-wait
   wait              wait until cloud-init (and the project's provisioning) has finished
-  ssh [CMD...]      log in to the VM or run CMD there, both in the workspace
-  ip                print the VM's IP address
+  ssh [CMD...]      log in to the VM or run CMD there, both in the workspace;
+                    no agent, X11 or local command is forwarded, -A is refused unless
+                    DEVVM_SSH_FORWARD_AGENT=1 is in site.env (README)
+  ip              print the VM's IP address
   status [-v]       show VM state, size, workspace and snapshots; -v adds virsh's details
   start             boot the VM, restore a saved one, or continue a paused one; wait
                     for SSH
@@ -506,10 +519,57 @@ WS_PROFILE=/etc/profile.d/devvm-workspace.sh
 cmd_ssh() {
     require_vm
     if [ $# -eq 0 ] || [[ $1 == -* ]]; then
+        [ $# -eq 0 ] || ssh_check_forwarding "$@"
         vm_ssh "$@"
     else
         vm_ssh "[ -r $WS_PROFILE ] && . $WS_PROFILE;" "$@"
     fi
+}
+
+# Is the VM an agent machine? The mark is d7's (create --agent) and does not exist yet:
+# until it does, no VM is one. Only ssh_check_forwarding asks.
+vm_is_agent_machine() {   # VM
+    return 1
+}
+
+# Refuses arguments of `devvm ssh` that switch agent forwarding, X11 or a local command
+# on, as ssh itself reads them: the flags -A, -X and -Y beat SSH_OPTS, so ssh -G (prints
+# the resolved configuration, connects nowhere) is asked with the same options and
+# arguments, and devvm keeps no copy of ssh's flags. SSH_OPTS comes first, so agent
+# forwarding other than "no" means the person typed -A. [uellue-bot/devvm#4]
+ssh_check_forwarding() {
+    local ip cfg agent x11 local_cmd refused=
+    ip=$(require_ip)
+    # shellcheck disable=SC2086
+    if ! cfg=$(as_user ssh $SSH_OPTS -G "$DEVVM_VM_USER@$ip" "$@" 2>&1); then
+        echo "$cfg" >&2
+        echo "$PROG ssh: ssh does not accept these arguments, nothing was connected." >&2
+        exit 1
+    fi
+    agent=$(awk '$1 == "forwardagent" {print $2}' <<< "$cfg")
+    x11=$(awk '$1 == "forwardx11" {print $2}' <<< "$cfg")
+    local_cmd=$(awk '$1 == "permitlocalcommand" {print $2}' <<< "$cfg")
+    if [ "$x11" != no ]; then
+        echo "$PROG ssh -X/-Y is refused: X11 forwarding is refused, no setting of devvm allows it." >&2
+        refused=1
+    fi
+    if [ "$local_cmd" != no ]; then
+        echo "$PROG ssh is refused: it would allow a local command (PermitLocalCommand); no setting allows it." >&2
+        refused=1
+    fi
+    if [ "$agent" != no ]; then
+        if vm_is_agent_machine "$DEVVM_VM_NAME"; then
+            echo "$PROG ssh -A is refused: $DEVVM_VM_NAME is an agent machine, and no setting allows agent forwarding into one." >&2
+            refused=1
+        elif [ "$DEVVM_SSH_FORWARD_AGENT" != 1 ]; then
+            echo "$PROG ssh -A is refused: agent forwarding into a VM is off. To allow it on this workstation, add DEVVM_SSH_FORWARD_AGENT=1 to $SITE_ENV." >&2
+            echo "While such a session is open, every process in the VM can use your keys." >&2
+            refused=1
+        else
+            echo "$PROG ssh -A: warning: while such a session is open, every process in the VM can use your keys." >&2
+        fi
+    fi
+    [ -z "$refused" ] || exit 1
 }
 
 vm_ssh() {   # SSH_PREFIX, if set, runs in front of ssh, e.g. "timeout 30"
