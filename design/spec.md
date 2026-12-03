@@ -46,9 +46,11 @@ lines whose value changed: replaced where they stand, or added at the end with t
 comment; every other line, comments and order stay; a value that equals the file's,
 also a missing `DEVVM_AGENT_DEFAULT` answered no, changes nothing. It says which lines
 changed, or that nothing did, in which case the file is not written. As `site.env` is
-sourced, an answer cannot become code: the paths must be absolute and in letters,
-digits and `. _ + - /`, the login as above, the default `y`, `n` or empty; anything
-else stops `setup` before anything is written. Every value is written in single quotes
+sourced, an answer cannot become code: a path that was changed must be absolute and
+hold no `'`, whitespace or control character (a value as it stands in the file is not
+checked again: review of 2026-12-03, a pool under `user@example.org/` was refused with
+every offer accepted), the login as above, the default `y`, `n` or empty; anything
+else stops `setup` before anything is written, and the message says what to type. Every value is written in single quotes
 (`DEVVM_AGENT_DEFAULT='1'`). A link at `site.env` stops `setup` before it asks: it
 writes only a file of its own there, neither the link's target nor over the link. Against dropping
 the question: it was the one place that told a person they were about to change a

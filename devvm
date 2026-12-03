@@ -187,11 +187,16 @@ cmd_setup() {
             exit 1
         fi
     fi
-    # The answers become lines of site.env, which is sourced: absolute paths in a safe set
-    # of characters only, written in single quotes
-    for f in "$pool" "$pubkey"; do
-        if [[ ! $f =~ ^/[A-Za-z0-9._+/-]*$ ]]; then
-            echo "A path for setup is absolute, in letters, digits and . _ + - / only, not: $(vm_text "$(fit "$f")"); nothing was written" >&2
+    # The answers become lines of site.env, which is sourced, written in single quotes: an
+    # absolute path without a quote, whitespace (devvm splits some commands on it) or a
+    # control character. A value as it stands in site.env is not checked again.
+    local changed=()
+    [ "$pool" = "$old_pool" ] || changed+=("$pool")
+    [ "$pubkey" = "$old_key" ] || changed+=("$pubkey")
+    for f in "${changed[@]}"; do
+        if [[ $f != /* ]] || [[ $f == *[\'[:space:][:cntrl:]]* ]]; then
+            echo "A path for setup is absolute, without ', whitespace or control characters, not: $(vm_text "$(fit "$f")"); nothing was written." >&2
+            echo "Type an absolute path without them, or make a link to the folder or file at such a path and type that." >&2
             exit 1
         fi
     done
@@ -232,7 +237,8 @@ cmd_setup() {
 }
 
 # A line that setup writes: the value in single quotes. cmd_setup lets no value with a
-# quote through (paths and the login in safe sets of characters, the default 0 or 1).
+# quote through (a changed path without ', the login in a safe set, the default 0 or 1;
+# an unchanged value is not written again).
 setup_line() {   # NAME VALUE
     printf "%s='%s'\n" "$1" "$2"
 }

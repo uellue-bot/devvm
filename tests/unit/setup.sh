@@ -137,22 +137,49 @@ test_an_answer_that_is_neither_yes_nor_no_is_refused() {
     cmp "$TMP/before" "$(site)" || fail "site.env changed"
 }
 
-# An answer becomes a line that site.env runs when it is sourced: characters outside a
-# safe set for a path are refused, and nothing is written
-test_a_path_outside_the_safe_characters_is_refused() {
+# An answer becomes a line that site.env runs when it is sourced, in single quotes: a
+# quote, whitespace, a control character or a relative path is refused with what to do,
+# and nothing is written
+test_a_path_setup_cannot_write_is_refused() {
     chmod o+x "$TMP"
     cp "$(site)" "$TMP/before"
     local a
-    for a in "$TMP/pool;touch\${IFS}$TMP/pwned" "$TMP/po\$(touch $TMP/pwned)ol" "$TMP/po'ol" relative/pool; do
+    for a in "$TMP/po'ol" "$TMP/po ol" "$TMP/po"$'\t'"ol" "$TMP/po"$'\001'"ol" relative/pool; do
         setup_with "$a" "" ""
         [ "$RC" -ne 0 ] || fail "setup took the pool [$a]"
         assert_contains "$(cat "$TMP/out")" "nothing was written"
+        assert_contains "$(cat "$TMP/out")" "Type an absolute path"
         setup_with "" "$a" ""
         [ "$RC" -ne 0 ] || fail "setup took the key [$a]"
     done
     cmp "$TMP/before" "$(site)" || fail "site.env changed: $(diff "$TMP/before" "$(site)")"
-    (. "$(site)")
-    [ ! -e "$TMP/pwned" ] || fail "an answer ran"
+}
+
+# Other characters are written in single quotes, where they do nothing when site.env is
+# sourced
+test_a_path_with_shell_characters_does_not_run() {
+    chmod o+x "$TMP"
+    local a
+    for a in "$TMP/pool;touch\${IFS}$TMP/pwned" "$TMP/po\$(touch\${IFS}$TMP/pwned)ol"; do
+        setup_with "$a" "" ""
+        assert_eq "$RC" 0 "status of setup with the pool [$a]: $(cat "$TMP/out")"
+        (. "$(site)"; assert_eq "$DEVVM_POOL_DIR" "$a" "the pool as written")
+        [ ! -e "$TMP/pwned" ] || fail "an answer ran"
+    done
+}
+
+# A value that is not changed is not checked again: it stands in site.env already
+# (review of 2026-12-03: a pool under a folder with an @ in its name was refused with
+# every offer accepted)
+test_an_unchanged_path_is_not_checked_again() {
+    chmod o+x "$TMP"
+    mkdir -p "$TMP/user@example.org"
+    echo "DEVVM_POOL_DIR='$TMP/user@example.org/pool'" >> "$(site)"
+    cp "$(site)" "$TMP/before"
+    setup_with "" "" ""
+    assert_eq "$RC" 0 "status of setup: $(cat "$TMP/out")"
+    cmp "$TMP/before" "$(site)" || fail "site.env changed: $(diff "$TMP/before" "$(site)")"
+    assert_contains "$(cat "$TMP/out")" "Nothing changed"
 }
 
 # The refusal names the answer, as printable text (review of 2026-12-03: the functions
