@@ -239,11 +239,17 @@ decision its source; the principal's answers 74 and 76 there]
   "metadata not found", means an ordinary VM; any other failure of either call stops the
   command and says so. A marked VM never reads the current folder's `.devvm/`. The
   result is kept in `VM_MARK`, unset at the top (an exported value is not taken), and
-  read-only once read when devvm runs as a command, so a file sourced later cannot change
-  it. The libvirt for this read is the environment's `DEVVM_LIBVIRT_URI` if exported,
-  else `site.env`'s; if the project's file names another, the mark is read again there.
-  What does not hold: the stored definition is shell code in devvm's own process (it
-  can define a function `virsh`); its guard is the question of `create --from`
+  read-only right after the read when devvm runs as a command. A VM named by the
+  checkout's settings or branch has its mark read after the project's `config.env`, and
+  is then refused if marked. The libvirt for this read is the environment's
+  `DEVVM_LIBVIRT_URI` if exported, else `site.env`'s; if the project's file names
+  another, the mark is read there too, and a VM marked in one and not in the other stops
+  the command. The lines that count from `site.env` alone are read-only right after
+  `site_value` reads them. What holds: a plain assignment in a project's file (the stored
+  definition or a checkout's `config.env` or `commands.sh`) cannot change the mark or
+  those lines; bash stops devvm with its "readonly variable" error. What does not hold:
+  such a file is shell code in devvm's own process (it can define a function `virsh`, or
+  anything else); the guard for the stored definition is the question of `create --from`
   (decision 8b).
 - **What an agent machine does not get.** No share whatever `DEVVM_SHARE_WORKSPACE`
   says, and a `type=bind` entry of `DEVVM_MOUNTS` stops `create` naming it (volumes are

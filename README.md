@@ -418,9 +418,13 @@ For an agent machine:
   name gets a new one; `create` never takes a host key left by an earlier VM of that
   name.
 
-What the mark does not hold against: the stored definition is shell code that runs in
-devvm on this workstation and can do anything there; the guard is the question of
-`create --from` about its content.
+What holds against a project's files: a plain assignment in the stored definition or a
+checkout's `.devvm/` (`config.env`, `commands.sh`) cannot change the mark or a line that
+counts from `site.env` alone (`DEVVM_SSH_FORWARD_AGENT`, `DEVVM_AGENT_*`,
+`DEVVM_ENROL_*`, the shared token's line); devvm stops with bash's "readonly variable"
+error instead. What does not hold: such a file is shell code that runs in devvm on this
+workstation and can do anything there, for example define its own `virsh`; the guard for
+the stored definition is the question of `create --from` about its content.
 
 **setup-dev on an agent machine** runs your site's enrolment in it instead of devvm's own
 installs: devvm copies no git identity, installs nothing itself and prints no hint about

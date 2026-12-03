@@ -425,11 +425,19 @@ fi
 # The mark of the VM named without a project file, read before any project file: a
 # marked VM never reads the current folder's .devvm/, only its stored definition
 # (Werkstatt's change d7-devvm-agent-machine, decision 8b)
-VM_MARK='' VM_MARK_OF=''
+VM_MARK='' VM_MARK_OF='' MARK_READ_EARLY=''
 MARK_URI=${ENV_LIBVIRT_URI:-$DEVVM_LIBVIRT_URI}
 if [ -z "$NO_COMMAND" ] && [[ $early_vm_name =~ ^[A-Za-z0-9][A-Za-z0-9_.-]*$ ]]; then
     VM_MARK=$(vm_mark "$early_vm_name" "$MARK_URI") || exit 1
-    VM_MARK_OF=$early_vm_name
+    VM_MARK_OF=$early_vm_name MARK_READ_EARLY=1
+fi
+# Read-only from here when devvm runs as a command (in the unit tests, devvm is sourced
+# more than once in one shell): an assignment in a project's file stops devvm with bash's
+# error. Without a name yet, the mark is read below, after the project's file, and only
+# what decides that read is read-only now.
+if [ "${BASH_SOURCE[0]}" = "$0" ]; then
+    readonly NO_COMMAND MARK_URI MARK_READ_EARLY early_vm_name
+    [ -z "$MARK_READ_EARLY" ] || readonly VM_MARK VM_MARK_OF
 fi
 if [ -n "$FROM_CREATE" ]; then
     REPO_ROOT='' PROJECT_DIR=''
@@ -489,6 +497,12 @@ unset enrol_name enrol_site enrol_from
 # The shared token's line as site.env has it, whatever else set or unset it: setup-dev
 # stops on it for an agent machine (d7, decision 1)
 SITE_CLAUDE_TOKEN_FILE=$(site_value DEVVM_CLAUDE_TOKEN_FILE '')
+# Read-only from here when devvm runs as a command: an assignment in a file sourced later
+# (commands.sh) stops devvm with bash's error
+if [ "${BASH_SOURCE[0]}" = "$0" ]; then
+    readonly DEVVM_SSH_FORWARD_AGENT DEVVM_AGENT_ACCOUNT DEVVM_AGENT_DEFAULT SITE_CLAUDE_TOKEN_FILE ENROL_IGNORED \
+        DEVVM_ENROL_REMOTE DEVVM_ENROL_COMMIT DEVVM_ENROL_SCRIPT DEVVM_ENROL_PARAMS
+fi
 if [ -n "$REPO_ROOT" ]; then
     : "${DEVVM_VM_REPO:=$(repo_name)}"
     : "${DEVVM_VM_PREFIX:=$(default_prefix)}"
@@ -563,8 +577,18 @@ fi
 # The mark of a VM whose name came from this checkout's settings or branch, or of a VM in
 # another libvirt than the one read above: read now, before commands.sh. Such a name
 # came from the checkout's files, which an agent machine never reads: address it by name.
-if [ -z "$NO_COMMAND" ] && [ -n "$DEVVM_VM_NAME" ] &&
-    { [ "$DEVVM_VM_NAME" != "$VM_MARK_OF" ] || [ "$DEVVM_LIBVIRT_URI" != "$MARK_URI" ]; }; then
+if [ -z "$NO_COMMAND" ] && [ -n "$MARK_READ_EARLY" ] && [ -n "$DEVVM_VM_NAME" ] &&
+    { [ "$DEVVM_VM_NAME" != "$early_vm_name" ] || [ "$DEVVM_LIBVIRT_URI" != "$MARK_URI" ]; }; then
+    # The mark read above is read-only: the VM in the other libvirt must not differ in it
+    other_mark=$(vm_mark "$DEVVM_VM_NAME" "$DEVVM_LIBVIRT_URI") || exit 1
+    if [ "$DEVVM_VM_NAME" != "$early_vm_name" ] ||
+        { [ "$other_mark" != "$VM_MARK" ] && { [ "$other_mark" = agent ] || [ "$VM_MARK" = agent ]; }; }; then
+        echo "Cannot tell whether $DEVVM_VM_NAME is an agent machine: in $MARK_URI it is $VM_MARK, in $DEVVM_LIBVIRT_URI" >&2
+        echo "(from $(setting_origin DEVVM_LIBVIRT_URI)) it is $other_mark. Name the libvirt in the environment: DEVVM_LIBVIRT_URI=..." >&2
+        exit 1
+    fi
+    unset other_mark
+elif [ -z "$NO_COMMAND" ] && [ -z "$MARK_READ_EARLY" ] && [ -n "$DEVVM_VM_NAME" ]; then
     VM_MARK=$(vm_mark "$DEVVM_VM_NAME" "$DEVVM_LIBVIRT_URI") || exit 1
     VM_MARK_OF=$DEVVM_VM_NAME
     [ "$VM_MARK" != agent ] || DEVVM_SHARE_WORKSPACE=0

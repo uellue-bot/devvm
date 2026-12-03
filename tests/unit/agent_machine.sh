@@ -384,6 +384,48 @@ test_the_environment_cannot_unmark_a_vm() {
     [ ! -e "$TMP/connected" ] || fail "connected"
 }
 
+# Plain assignments in a project's files cannot change the mark or a line of site.env
+# alone: the variables are read-only once read, and bash stops at the assignment
+test_the_stored_definition_cannot_assign_the_mark() {
+    set_site DEVVM_SSH_FORWARD_AGENT=1
+    libvirt_stub
+    ssh_stub
+    mark_vm $VM
+    stored_definition $VM agent=1
+    printf '%s\n' VM_MARK=ordinary "VM_MARK_OF=$VM" > "$TMP/pool/$VM.definition/.devvm/config.env"
+    run_devvm -n $VM ssh -A true
+    [ "$RC" -ne 0 ] || fail "ssh -A went on: $(cat "$TMP/out")"
+    assert_contains "$(cat "$TMP/out")" "VM_MARK: readonly variable"
+    [ ! -e "$TMP/connected" ] || fail "connected: $(cat "$TMP/connected")"
+}
+
+test_the_stored_definition_cannot_rename_the_enrolment() {
+    set_site "DEVVM_ENROL_REMOTE=$TMP/enrol.git"
+    set_site DEVVM_ENROL_COMMIT=0123456789012345678901234567890123456789
+    set_site DEVVM_ENROL_SCRIPT=bin/enrol
+    libvirt_stub
+    ssh_stub
+    mark_vm $VM
+    stored_definition $VM agent=1
+    echo DEVVM_ENROL_SCRIPT=egg.sh > "$TMP/pool/$VM.definition/.devvm/commands.sh"
+    run_devvm -n $VM setup-dev
+    [ "$RC" -ne 0 ] || fail "setup-dev went on: $(cat "$TMP/out")"
+    assert_contains "$(cat "$TMP/out")" "DEVVM_ENROL_SCRIPT: readonly variable"
+    [ ! -e "$TMP/connected" ] || fail "connected: $(cat "$TMP/connected")"
+}
+
+test_a_checkouts_commands_cannot_allow_dash_a() {
+    mkdir .devvm
+    echo DEVVM_SSH_FORWARD_AGENT=1 > .devvm/commands.sh
+    libvirt_stub
+    ssh_stub
+    plain_vm $VM
+    run_devvm -n $VM ssh -A true
+    [ "$RC" -ne 0 ] || fail "ssh -A went on: $(cat "$TMP/out")"
+    assert_contains "$(cat "$TMP/out")" "DEVVM_SSH_FORWARD_AGENT: readonly variable"
+    [ ! -e "$TMP/connected" ] || fail "connected: $(cat "$TMP/connected")"
+}
+
 # The VM named by this checkout's settings, without a stored definition: its config.env
 # was read to know the name, so the mark stops the command
 test_an_agent_machine_named_by_a_checkout_is_refused() {
