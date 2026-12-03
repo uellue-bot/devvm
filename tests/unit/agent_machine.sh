@@ -388,6 +388,40 @@ test_a_checkouts_files_do_not_reach_an_agent_machine() {
     [ ! -e "$TMP/connected" ] || fail "connected"
 }
 
+# cp names its VM in an argument and starts devvm again with -n: the mark is read before
+# the checkout's .devvm/, which is never sourced; a mark that cannot be read stops cp; a
+# checkout that names an agent machine (cp :PATH) is refused
+test_cp_reads_the_mark_first() {
+    hostile_checkout
+    libvirt_stub
+    ssh_stub
+    mark_vm $VM
+    stored_definition $VM agent=1
+    run_devvm cp "$VM:x" "$TMP/dest"
+    [ ! -e "$TMP/checkout-read" ] || fail "the checkout's .devvm/ was sourced: $(cat "$TMP/out")"
+    assert_not_contains "$(cat "$TMP/connected" 2> /dev/null)" " -A"
+    : > "$TMP/libvirt/fail-read"
+    rm -f "$TMP/connected"
+    run_devvm cp "$TMP/dest" "$VM:x"
+    [ "$RC" -ne 0 ] || fail "cp went on: $(cat "$TMP/out")"
+    assert_contains "$(cat "$TMP/out")" "Cannot read whether $VM is an agent machine"
+    [ ! -e "$TMP/connected" ] || fail "connected"
+    rm "$TMP/libvirt/fail-read"
+    rm -rf .devvm
+    mkdir .devvm
+    echo "DEVVM_VM_NAME=$VM" > .devvm/config.env
+    run_devvm cp :x "$TMP/dest"
+    [ "$RC" -ne 0 ] || fail "cp :x went on: $(cat "$TMP/out")"
+    # d3's refusal comes first (the VM has a stored definition), the mark's without one
+    assert_contains "$(cat "$TMP/out")" "Address it by name: devvm -n $VM cp"
+    [ ! -e "$TMP/connected" ] || fail "connected"
+    rm -rf "$TMP/pool/$VM.definition"
+    run_devvm cp :x "$TMP/dest"
+    [ "$RC" -ne 0 ] || fail "cp :x went on: $(cat "$TMP/out")"
+    assert_contains "$(cat "$TMP/out")" "$VM is an agent machine"
+    [ ! -e "$TMP/connected" ] || fail "connected"
+}
+
 # Also when the stored definition is gone: the mark alone keeps the checkout out
 test_a_marked_vm_without_its_definition_reads_no_checkout() {
     hostile_checkout
