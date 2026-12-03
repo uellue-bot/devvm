@@ -44,13 +44,62 @@ no_stage_left() {
 test_one_side_must_be_a_vm() {
     . "$DEVVM"; stub_vm
     echo a > a
-    for args in "./a ./b" ":a :b" "vm1:a vm1:b" "./a" "./a :b :c" ""; do
+    for args in "./a ./b" "./a" "./a :b :c" ""; do
         # shellcheck disable=SC2086  # the words are the arguments
         assert_fails cmd_cp $args
         assert_contains "$(cat "$TMP/out")" "Usage: $PROG [-n VM] cp VM:SRC DEST"
     done
     [ ! -e b ] || fail "copied"
     [ -z "$(ls -A "$TMP/vm")" ] || fail "copied into the VM"
+}
+
+test_options_are_refused_with_a_word() {
+    . "$DEVVM"; stub_vm
+    echo a > a; mkdir "$TMP/vm/d"
+    for args in "-r :d ./d" "-a ./a :a" ":d -L ./d"; do
+        # shellcheck disable=SC2086  # the words are the arguments
+        assert_fails cmd_cp $args
+        assert_contains "$(cat "$TMP/out")" "cp takes no options"
+        assert_contains "$(cat "$TMP/out")" "copies a folder with everything in it"
+    done
+}
+
+test_two_vms_are_not_offered() {
+    . "$DEVVM"; stub_vm
+    for args in "vm1:a vm2:b" ":a :b" "vm1:a vm1:b"; do
+        # shellcheck disable=SC2086  # the words are the arguments
+        assert_fails cmd_cp $args
+        assert_contains "$(cat "$TMP/out")" "between two VMs is not offered"
+    done
+    assert_fails "$DEVVM" cp vm1:a vm2:b
+    assert_contains "$(cat "$TMP/out")" "between two VMs is not offered"
+}
+
+test_tilde_and_wildcards_are_not_expanded() {
+    . "$DEVVM"; stub_vm
+    echo a > a
+    assert_fails cmd_cp ':~/a' ./a2
+    assert_contains "$(cat "$TMP/out")" "~ is not expanded"
+    assert_contains "$(cat "$TMP/out")" "type :a"
+    assert_fails cmd_cp ./a ':~/docs'
+    assert_contains "$(cat "$TMP/out")" "type :docs"
+    assert_fails cmd_cp ':*.md' ./x
+    assert_contains "$(cat "$TMP/out")" "Wildcards are not expanded"
+    [ ! -e x ] || fail "copied to x"
+    [ ! -e a2 ] || fail "copied to a2"
+}
+
+# The same words for a missing source both ways, and no line of tar's
+test_a_missing_source_is_said_the_same_both_ways() {
+    . "$DEVVM"; stub_vm
+    assert_fails cmd_cp :nothing-here ./x
+    assert_contains "$(cat "$TMP/out")" "cp: no file or folder nothing-here in $DEVVM_VM_NAME; nothing was copied"
+    assert_not_contains "$(cat "$TMP/out")" "tar"
+    assert_fails cmd_cp ./nothing-here :x
+    assert_contains "$(cat "$TMP/out")" "cp: no file or folder ./nothing-here on this workstation; nothing was copied"
+    assert_fails cmd_cp :nothing/. ./x
+    assert_contains "$(cat "$TMP/out")" "cp: no folder nothing in $DEVVM_VM_NAME; nothing was copied"
+    assert_not_contains "$(cat "$TMP/out")" "tar"
 }
 
 test_a_name_against_another_n() {

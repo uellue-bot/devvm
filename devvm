@@ -198,10 +198,15 @@ cp_vm_part() {   # ARG; prints NAME:, or nothing for a local path
         *:*) echo "${1%%:*}:" ;;
     esac
 }
+cp_two_vms() {
+    echo "$PROG cp: copying between two VMs is not offered: copy out to this workstation, then into the other VM." >&2
+    exit 1
+}
 
 # cp names its VM in an argument; settings are chosen by the VM's name here at start-up,
 # before the command is known, so devvm starts again with -n NAME [d5, decision 6]
 if [ "${1:-}" = cp ]; then
+    if [ -n "$(cp_vm_part "${2:-}")" ] && [ -n "$(cp_vm_part "${3:-}")" ]; then cp_two_vms; fi
     for cp_arg in "${@:2:2}"; do
         cp_name=$(cp_vm_part "$cp_arg")
         cp_name=${cp_name%:}
@@ -1808,10 +1813,10 @@ cp_links() {   # ROOT COPY
 CP_OUT_SCRIPT=$(cat <<'EOS'
 p=$1 contents=$2
 if [ "$contents" = 1 ]; then
-    [ -d "$p" ] || { echo "no folder $p" >&2; exit 1; }
+    [ -d "$p" ] || exit 4
     exec tar -C "$p" -cf - .
 fi
-[ -e "$p" ] || [ -L "$p" ] || { echo "no file or folder $p" >&2; exit 1; }
+[ -e "$p" ] || [ -L "$p" ] || exit 3
 exec tar -C "$(dirname -- "$p")" -cf - -- "$(basename -- "$p")"
 EOS
 )
@@ -1923,6 +1928,18 @@ cp_out() {   # PATH (in the VM) DEST
     else
         ps=("${PIPESTATUS[@]}")
     fi
+    # The VM's script exits 3 for a missing source, 4 for SRC/. that is no folder
+    if [ "${ps[0]}" = 3 ] || [ "${ps[0]}" = 4 ]; then
+        if [ "${ps[0]}" = 3 ]; then
+            echo "$PROG cp: no file or folder $src in $DEVVM_VM_NAME; nothing was copied." >&2
+        else
+            echo "$PROG cp: no folder $src in $DEVVM_VM_NAME; nothing was copied." >&2
+        fi
+        case $src in
+            *[*?[]*) echo "Wildcards are not expanded: copy the folder, or FOLDER/. for what is in it." >&2 ;;
+        esac
+        exit 1
+    fi
     # A warning of tar's (e.g. a leading / removed from a member's name) is a stop too
     if [ "${ps[0]}" != 0 ] || [ "${ps[1]}" != 0 ] || [ -s "$CP_TMP/tar" ]; then
         echo "$PROG cp: $src could not be copied out of $DEVVM_VM_NAME; nothing was written. The VM and tar said:" >&2
@@ -2029,11 +2046,11 @@ cp_in() {   # SRC PATH (in the VM)
         contents=1
         src=${src%/.}
         [ -n "$src" ] || src=/
-        [ -d "$src" ] || { echo "$PROG cp: no folder $src" >&2; exit 1; }
+        [ -d "$src" ] || { echo "$PROG cp: no folder $src on this workstation; nothing was copied." >&2; exit 1; }
         tar_args=(-C "$src" -cf - .)
     else
         name=$(cp_source_name "$src")
-        [ -e "$src" ] || [ -L "$src" ] || { echo "$PROG cp: no file or folder $src" >&2; exit 1; }
+        [ -e "$src" ] || [ -L "$src" ] || { echo "$PROG cp: no file or folder $src on this workstation; nothing was copied." >&2; exit 1; }
         [ -d "$src" ] && [ ! -L "$src" ] || kind=f
         tar_args=(-C "$(dirname -- "$src")" -cf - -- "$name")
     fi
@@ -2052,14 +2069,32 @@ cp_in() {   # SRC PATH (in the VM)
 }
 
 cmd_cp() {
+    local arg from_vm to_vm rest
+    for arg in "$@"; do
+        case $arg in
+            -*)
+                echo "$PROG cp: cp takes no options (such as -r, -a or -L): it copies a folder with everything in it, as it is, and a link as a link. A local path that starts with - is written ./$arg." >&2
+                exit 1 ;;
+        esac
+    done
     [ $# -eq 2 ] || cp_usage
-    local from_vm to_vm
     from_vm=$(cp_vm_part "$1")
     to_vm=$(cp_vm_part "$2")
     # Exactly one side in a VM
-    if { [ -n "$from_vm" ] && [ -n "$to_vm" ]; } || { [ -z "$from_vm" ] && [ -z "$to_vm" ]; }; then
-        cp_usage
-    fi
+    if [ -n "$from_vm" ] && [ -n "$to_vm" ]; then cp_two_vms; fi
+    [ -n "$from_vm" ] || [ -n "$to_vm" ] || cp_usage
+    # No shell expands the path in the VM: devvm passes it as it is
+    for arg in "$@"; do
+        [ -n "$(cp_vm_part "$arg")" ] || continue
+        rest=${arg#*:}
+        # shellcheck disable=SC2088  # a literal ~ is what is looked for
+        case $rest in
+            "~"|"~/"*)
+                rest=${rest#\~}; rest=${rest#/}
+                echo "$PROG cp: ~ is not expanded in the VM, and a relative path there is relative to the VM user's home folder already: type $(cp_vm_part "$arg")${rest:-.}" >&2
+                exit 1 ;;
+        esac
+    done
     require_vm
     require_ip > /dev/null   # a VM that is off, saved or paused: the message of devvm ssh
     # In a subshell, so that the clean-up trap stays this command's

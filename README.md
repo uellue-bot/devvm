@@ -317,6 +317,12 @@ that receives the copy; out of a VM, a folder that exists already keeps its own 
 and a link is copied as a link. A local path that contains a colon
 is written with `./` or as an absolute path.
 
+`cp` takes no options: there is no `-r` or `-a`, because folders are always copied with
+everything in them, as they are; a local path that starts with `-` is written `./-x`.
+Copying from one VM to another is not offered: copy out to the workstation, then in. On
+the VM's side no shell expands the path: `~` and wildcards are taken as they are, so
+type `:docs` for `~/docs`, and copy a folder, or `FOLDER/.`, instead of `*.md`.
+
 What differs from `docker cp`:
 
 | docker cp | devvm cp |
