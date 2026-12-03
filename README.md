@@ -161,6 +161,10 @@ source=build,target=build,type=volume
   `${localWorkspaceFolderBasename}`, `${containerWorkspaceFolder}` and
   `${localEnv:VAR}` are substituted; use single quotes in `config.env`.
 
+Before it makes anything, right after the VM's size, `create` prints each shared folder
+with its path in the VM and whether the VM may write to it ("writable" or "read-only"),
+or that the VM shares no folder with the host.
+
 Mounts are set up when the VM is created; to change them, re-create it. `create` refuses
 a mount whose source folder does not exist and says where `DEVVM_MOUNTS` is set. A shared
 folder removed on the host later (a mount source, or the checkout itself) stays mounted

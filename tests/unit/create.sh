@@ -170,6 +170,45 @@ test_setup_dev_hint_names_the_vm_given_with_n() {
     assert_contains "$out" "$PROG -n other snapshot dev, and later $PROG -n other reset dev"
 }
 
+# What create shares, said before it creates anything (uellue-bot/devvm#2, third
+# proposal; Werkstatt's change d7-devvm-agent-machine, which took d2's one requirement).
+# The stubs that make the disk and the VM write to the output, so that the order shows.
+stub_create_in_order() {
+    stub_create
+    qemu-img() { echo "STUB: disk made"; : > "$DISK"; }
+    virt-install() { echo "STUB: VM made"; }
+}
+
+test_create_says_what_it_shares_before_it_creates() {
+    mkdir "$TMP/data"
+    . "$DEVVM"
+    stub_create_in_order
+    DEVVM_SHARE_WORKSPACE=1
+    DEVVM_MOUNTS="source=$TMP/data,target=/data,readonly source=build,target=/build,type=volume"
+    # A host without virtiofsd (the GitHub runner) stops right after the lines
+    out=$(cmd_create --no-wait 2>&1) || true
+    assert_contains "$out" "  shares $TMP/repo at /workspaces/repo, writable"
+    assert_contains "$out" "  shares $TMP/data at /data, read-only"
+    assert_contains "$out" "  volume build at /build, on the VM's disk"
+    # Right after the size, and before the disk
+    assert_contains "$out" "GB disk
+  shares $TMP/repo"
+    if [[ $out == *"STUB: disk made"* ]]; then
+        [[ ${out%%STUB: disk made*} == *"on the VM's disk"* ]] || fail "the shares came after the disk: $out"
+        assert_not_contains "${out#*STUB: disk made}" "  shares"
+    fi
+}
+
+test_create_says_when_it_shares_nothing() {
+    . "$DEVVM"
+    stub_create_in_order
+    out=$(cmd_create --no-wait 2>&1)
+    assert_contains "$out" "GB disk
+  shares no folder with the host
+STUB: disk made"
+    assert_eq "$(grep -c shares <<< "$out")" 1 "lines about shares"
+}
+
 test_create_with_n_after_the_command_says_where_n_goes() {
     . "$DEVVM"
     stub_create

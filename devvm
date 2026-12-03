@@ -835,6 +835,20 @@ plan_mounts() {
     done
 }
 
+# What create shares, printed after plan_mounts and before anything is made: each shared
+# folder writable or read-only, or that there is none (uellue-bot/devvm#2, third
+# proposal; Werkstatt's change d7-devvm-agent-machine, decision 14)
+print_shares() {
+    local i
+    for i in "${!FS_TAG[@]}"; do
+        echo "  shares ${FS_SRC[i]} at ${FS_TGT[i]}, $([ -n "${FS_RO[i]}" ] && echo read-only || echo writable)"
+    done
+    [ ${#FS_TAG[@]} -gt 0 ] || echo "  shares no folder with the host"
+    for i in "${!VOL_NAME[@]}"; do
+        echo "  volume ${VOL_NAME[i]} at ${VOL_TGT[i]}, on the VM's disk"
+    done
+}
+
 # Where a setting comes from, for messages: the last of the sources that sets it
 setting_origin() {
     local f
@@ -1481,6 +1495,7 @@ cmd_create() {
     ensure_network
     echo "Creating $DEVVM_VM_NAME: $DEVVM_VCPUS vCPUs, $DEVVM_RAM_MB MB RAM, $DEVVM_DISK_GB GB disk"
     plan_mounts
+    print_shares
     local fs_opts=() i
     if [ ${#FS_TAG[@]} -gt 0 ]; then
         # libvirt starts virtiofsd per share; it looks in these places
@@ -1553,12 +1568,6 @@ cmd_create() {
     local ip
     ip=$(require_ip)
     echo "$DEVVM_VM_NAME is at $ip"
-    for i in "${!FS_TAG[@]}"; do
-        echo "  shares ${FS_SRC[i]} at ${FS_TGT[i]}${FS_RO[i]:+ (read-only)}"
-    done
-    for i in "${!VOL_NAME[@]}"; do
-        echo "  volume ${VOL_NAME[i]} at ${VOL_TGT[i]}"
-    done
     if [ -n "$no_wait" ]; then
         echo "Next: $(prog_for_vm) wait && $(prog_for_vm) snapshot"
         return

@@ -48,7 +48,10 @@ free to do all of that, while its mistakes must not hit the host [README].
 - **F3 Linked worktrees work in the VM**, including their submodules: `git status` in
   the VM behaves as on the host. [c3df199, #8]
 - **F4 Further mounts** in devcontainer `mounts` syntax: host folders (read-write or
-  read-only) and folders on the VM's disk ("volumes"). [c3df199]
+  read-only) and folders on the VM's disk ("volumes"). [c3df199] `create` says what it
+  shares, each folder writable or read-only, or that it shares none, before it makes
+  anything. [uellue-bot/devvm#2; the principal, answer 79 in Werkstatt's
+  `openspec/stage-3-answers.md`: "Yes sounds reasonable. KISS"]
 - **F5 Unshared mode.** A VM can also share nothing and get commits by `push` from the
   host, which in turn `fetch`es the VM's branches. [8d96122, c3df199] A second unshared
   mode: a VM made from a Git remote (`create --from`) with nothing of the workstation's
