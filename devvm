@@ -1770,8 +1770,8 @@ cp_target() {   # DEST KIND CONTENTS NAME
         echo "$dest"
     elif [ "$base" != "$dest" ] && [ "$kind" != d ]; then
         echo "the folder $dest does not exist" >&2; return 1
-    elif [ ! -d "$(dirname "$base")" ]; then
-        echo "the folder $(dirname "$base") does not exist; cp does not create it" >&2; return 1
+    elif [ ! -d "$(dirname -- "$base")" ]; then
+        echo "the folder $(dirname -- "$base") does not exist; cp does not create it" >&2; return 1
     else
         echo "$base"
     fi
@@ -1812,7 +1812,7 @@ if [ "$contents" = 1 ]; then
     exec tar -C "$p" -cf - .
 fi
 [ -e "$p" ] || [ -L "$p" ] || { echo "no file or folder $p" >&2; exit 1; }
-exec tar -C "$(dirname "$p")" -cf - -- "$(basename "$p")"
+exec tar -C "$(dirname -- "$p")" -cf - -- "$(basename -- "$p")"
 EOS
 )
 
@@ -1823,8 +1823,8 @@ CP_IN_SCRIPT=$(cat <<'EOS'
 set -euo pipefail
 dest=$1 kind=$2 contents=$3 name=$4
 target=$(cp_target "$dest" "$kind" "$contents" "$name")
-if [ -d "$dest" ]; then where=$dest; else where=$(dirname "$target"); fi
-stage=$(mktemp -d "$where/.devvm-cp.XXXXXX")
+if [ -d "$dest" ]; then where=$dest; else where=$(dirname -- "$target"); fi
+stage=$(mktemp -d -- "$where/.devvm-cp.XXXXXX")
 trap 'chmod -R u+rwX -- "$stage"; rm -rf -- "${stage:?}"' EXIT
 entry=$name copy=$name
 if [ "$contents" = 1 ]; then entry=c copy=.; mkdir "$stage/c"; fi
@@ -1907,13 +1907,13 @@ cp_out() {   # PATH (in the VM) DEST
         echo "If you mean the folder it leads to, type that folder: $(vm_text "$(readlink -f -- "$base" || true)")" >&2
         exit 1
     fi
-    if [ -d "$dest" ]; then where=$dest; else where=$(dirname "$base"); fi
+    if [ -d "$dest" ]; then where=$dest; else where=$(dirname -- "$base"); fi
     [ -d "$where" ] || { echo "$PROG cp: the folder $where does not exist; cp does not create it" >&2; exit 1; }
 
     # Unpacked by the invoking user, never root under sudo, into a new empty folder [d5,
     # decision 3]. Owner and mode are not taken from the stream, so that a setuid or setgid
     # bit is not kept, also where devvm runs as root itself (review of 2026-12-03)
-    CP_STAGE=$(as_user mktemp -d "$where/.devvm-cp.XXXXXX")
+    CP_STAGE=$(as_user mktemp -d -- "$where/.devvm-cp.XXXXXX")
     entry=$name
     if [ "$contents" = 1 ]; then entry=c; as_user mkdir "$CP_STAGE/c"; fi
     if vm_ssh "bash -c $(printf %q "$CP_OUT_SCRIPT") devvm-cp $(printf '%q ' "$src" "$contents")" 2> "$CP_TMP/vm" |
@@ -2035,7 +2035,7 @@ cp_in() {   # SRC PATH (in the VM)
         name=$(cp_source_name "$src")
         [ -e "$src" ] || [ -L "$src" ] || { echo "$PROG cp: no file or folder $src" >&2; exit 1; }
         [ -d "$src" ] && [ ! -L "$src" ] || kind=f
-        tar_args=(-C "$(dirname "$src")" -cf - -- "$name")
+        tar_args=(-C "$(dirname -- "$src")" -cf - -- "$name")
     fi
     if as_user tar "${tar_args[@]}" 2> "$CP_TMP/tar" |
             vm_ssh "bash -c $(printf %q "$(declare -f cp_target cp_links); $CP_IN_SCRIPT") devvm-cp $(printf '%q ' "$dest" "$kind" "$contents" "$name")" > "$CP_TMP/vm" 2>&1; then

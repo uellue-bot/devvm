@@ -78,6 +78,18 @@ test_a_local_path_with_a_colon() {
     assert_eq "$(cat "$TMP/vm/copy2")" a
 }
 
+test_paths_in_the_vm_that_start_with_a_dash() {
+    . "$DEVVM"; stub_vm
+    echo vm > "$TMP/vm/-f"; echo local > a
+    cmd_cp :-f ./f
+    assert_eq "$(cat f)" vm
+    cmd_cp ./a :-d
+    assert_eq "$(cat "$TMP/vm/-d")" local
+    mkdir "$TMP/vm/-e"
+    cmd_cp ./a :-e/b
+    assert_eq "$(cat "$TMP/vm/-e/b")" local
+}
+
 test_a_source_without_a_name() {
     . "$DEVVM"; stub_vm
     for src in : :. :.. :/ ; do
