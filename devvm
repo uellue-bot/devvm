@@ -1980,7 +1980,9 @@ cmd_create() {
 
     NEW_DISK=$DISK
     as_user qemu-img create -q -f qcow2 -F qcow2 -b "$BASE_DIR/$IMAGE_FILE" "$DISK" "${DEVVM_DISK_GB}G"
-    virt-install --name "$DEVVM_VM_NAME" --vcpus "$DEVVM_VCPUS" --memory "$DEVVM_RAM_MB" \
+    # Checked here, not left to errexit, which is off where create is called in a condition
+    # (pipefail: the status is virt-install's)
+    if ! virt-install --name "$DEVVM_VM_NAME" --vcpus "$DEVVM_VCPUS" --memory "$DEVVM_RAM_MB" \
         --cpu host-passthrough --osinfo "$DEVVM_OS_VARIANT" \
         --disk path="$DISK",bus=virtio \
         --network network="$DEVVM_NETWORK",model=virtio \
@@ -1989,7 +1991,10 @@ cmd_create() {
         "${fs_opts[@]}" \
         --video virtio 2>&1 |  # without any display device the Debian kernel resets right after GRUB
         # virt-install's hint to finish an installation at the console does not apply
-        { grep -v -e '^Domain is still running' -e '^You can reconnect to the console' || true; }
+        { grep -v -e '^Domain is still running' -e '^You can reconnect to the console' || true; }; then
+        echo "virt-install failed; $DEVVM_VM_NAME was not made by this run" >&2
+        exit 1
+    fi
     CREATE_DEFINED=1   # this run's virt-install made the VM
     NEW_DISK=   # the VM exists now, and destroy removes its disk
     if [ -n "$CREATE_AGENT" ]; then

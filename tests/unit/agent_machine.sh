@@ -318,6 +318,20 @@ test_create_removes_no_vm_that_its_virt_install_did_not_make() {
     assert_eq "$(cat "$DISK")" other "the other VM's disk"
 }
 
+# A failed virt-install stops create by its own check, not only by errexit (off where
+# create is called in a condition): the mark is never written onto another VM
+test_a_failed_virt_install_stops_create_also_without_errexit() {
+    agent_child
+    virt-install() { echo virt-install >> "$TMP/libvirt/calls"; echo "ERROR Guest name '$DEVVM_VM_NAME' is already in use." >&2; return 1; }
+    qemu-img() { plain_vm "$DEVVM_VM_NAME"; echo other > "$DISK"; }
+    local rc=0
+    out=$(set +e; cmd_create 2>&1; echo "status $?") || rc=$?
+    assert_contains "$out" "virt-install failed"
+    assert_not_contains "$out" "status 0"
+    assert_not_contains "$(cat "$TMP/libvirt/calls")" "--set"
+    [ ! -s "$TMP/libvirt/$VM.meta" ] || fail "the other VM got the mark"
+}
+
 test_a_second_create_of_the_same_name_is_refused() {
     agent_child
     exec {lock_fd}> "$DEVVM_POOL_DIR/$VM.create.lock"
