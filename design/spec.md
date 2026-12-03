@@ -119,7 +119,9 @@ d3-create-from-remote, whose design gives each decision its source]:
    that run commands); `--commit`, `--branch` and the default branch the remote names are
    plain names that do not begin with `-`. Every git call that names the remote runs
    with `GIT_ALLOW_PROTOCOL=https:ssh:file` and a time limit. The VM and a stored
-   definition must not exist. `--no-wait` is refused: the clone needs the VM up.
+   definition must not exist. `--no-wait` is refused: the clone needs the VM up. A work
+   remote that is a path (also the default, a `--from` path without `--work`) is
+   refused: the VM clones it and cannot reach the workstation (first user's trial).
 2. Fetch REV (default: the remote's default branch, from `git ls-remote --symref`),
    depth 1, into the pool's bare repository `definitions.git` under a ref of this run
    (creates may run at the same time); resolve the commit id once. The fetch and the

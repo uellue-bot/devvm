@@ -291,7 +291,10 @@ devvm -n sandbox-2 create --from https://github.com/me/project --commit v1.2 \
   that the VM is ready without a checkout and prints the clone command to run in the VM
   once it has credentials.
 - A remote is `https://HOST/PATH`, `ssh://[USER@]HOST/PATH`, `USER@HOST:PATH` or an
-  absolute path, in letters, digits and `. _ ~ + / -`; devvm refuses other forms.
+  absolute path, in letters, digits and `. _ ~ + / -`; devvm refuses other forms. A
+  path works for `--from` only: the VM cannot reach a folder of this workstation, so
+  with `--from PATH` give `--work` with an address the VM can reach, or `create` stops
+  before it makes anything.
 
 **The question.** A definition is shell code: `config.env` and `commands.sh` run on
 this workstation, `provision.sh` in the VM. So the first time, `create --from` shows the

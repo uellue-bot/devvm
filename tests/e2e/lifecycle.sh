@@ -258,11 +258,12 @@ EOF
     [ ! -e "$pool/$name.qcow2" ] || fail "disk still exists"
 }
 
-# create --from a local bare repository, trusted unread: the VM cannot reach a path of
-# the host, so the clone fails, and create says so after the snapshot. Then status shows
-# the stored definition, and destroy removes it.
+# create --from a local bare repository, trusted unread, with a work remote whose host
+# does not exist (no address outside the machine): the clone in the VM fails, and create
+# says so after the snapshot. Then status shows the stored definition and no checkout,
+# and destroy removes the definition.
 test_create_from_a_remote() {
-    local pool name out rc
+    local pool name out rc work=https://devvm-e2e.invalid/o/src
     pool=$(e2e_prerequisites)
     name=devvm-e2e-from-$RANDOM
     sed -i "s|^DEVVM_POOL_DIR=.*|DEVVM_POOL_DIR=$pool|" "$HOME/.config/devvm/site.env"
@@ -288,19 +289,19 @@ test_create_from_a_remote() {
 
     step "create --from without a terminal and without trust makes nothing"
     rc=0
-    "$DEVVM" -n "$name" create --from "$TMP/src.git" < /dev/null > "$TMP/untrusted.log" 2>&1 || rc=$?
+    "$DEVVM" -n "$name" create --from "$TMP/src.git" --work "$work" < /dev/null > "$TMP/untrusted.log" 2>&1 || rc=$?
     [ "$rc" -ne 0 ] || fail "create made a VM without trust"
     assert_contains "$(cat "$TMP/untrusted.log")" "--trust-unread-definition"
     ! virsh -c qemu:///system dominfo "$name" > /dev/null 2>&1 || fail "$name was created"
 
     step "create --trust-unread-definition --from: the clone in the VM fails"
-    "$DEVVM" -n "$name" create --trust-unread-definition --from "$TMP/src.git" < /dev/null 2>&1 |
+    "$DEVVM" -n "$name" create --trust-unread-definition --from "$TMP/src.git" --work "$work" < /dev/null 2>&1 |
         tee "$TMP/create.log"
-    [ "${PIPESTATUS[0]}" -ne 0 ] || fail "create succeeded although the VM cannot clone a host path"
+    [ "${PIPESTATUS[0]}" -ne 0 ] || fail "create succeeded although the work remote does not exist"
     out=$(cat "$TMP/create.log")
     assert_contains "$out" "Creating $name: 2 vCPUs, 2048 MB RAM, 8 GB disk"
     assert_contains "$out" "without a checkout"
-    assert_contains "$out" "git clone -- $TMP/src.git ~/src"
+    assert_contains "$out" "git clone -- $work ~/src"
     assert_not_contains "$out" checkout-marker
     "$DEVVM" -n "$name" snapshot -l | grep -q '^clean ' || fail "no snapshot clean"
 

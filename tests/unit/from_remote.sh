@@ -10,6 +10,8 @@
 command -v script > /dev/null || { echo "  script (util-linux) is missing" >&2; exit 1; }
 
 VM=d3vm
+# The VM clones its work repository itself, so a path of this workstation cannot be one
+WORK=https://example.invalid/o/work
 
 # A remote $TMP/NAME.git whose .devvm/ prints d3-marker when sourced, from a working
 # repository $TMP/NAME
@@ -89,7 +91,7 @@ definition() { echo "$TMP/pool/$VM.definition"; }
 
 test_first_use_asks_and_yes_stores_the_definition() {
     make_remote r
-    in_terminal y --from "$TMP/r.git"
+    in_terminal y --from "$TMP/r.git" --work $WORK
     rc_is 0
     out=$(cat "$TMP/out")
     assert_contains "$out" "Remote:     $TMP/r.git"
@@ -107,7 +109,7 @@ test_first_use_asks_and_yes_stores_the_definition() {
 test_no_makes_nothing() {
     make_remote r
     for answer in n "" yes Y; do
-        in_terminal "$answer" --from "$TMP/r.git"
+        in_terminal "$answer" --from "$TMP/r.git" --work $WORK
         rc_is 1
         out=$(cat "$TMP/out")
         assert_not_contains "$out" d3-marker
@@ -126,7 +128,7 @@ test_no_makes_nothing() {
 test_no_terminal_stops_and_names_both_ways() {
     make_remote r
     . "$DEVVM" -n $VM; stub_from
-    create_fails --from "$TMP/r.git"
+    create_fails --from "$TMP/r.git" --work $WORK
     out=$(cat "$TMP/out")
     assert_not_contains "$out" d3-marker
     assert_contains "$out" "no terminal"
@@ -138,18 +140,18 @@ test_no_terminal_stops_and_names_both_ways() {
 
 test_y_does_not_answer_the_question() {
     make_remote r
-    in_terminal y -y --from "$TMP/r.git"
+    in_terminal y -y --from "$TMP/r.git" --work $WORK
     rc_is 1
     assert_not_contains "$(cat "$TMP/out")" d3-marker
     assert_not_contains "$(cat "$TMP/out")" "[y/N]"
     assert_contains "$(cat "$TMP/out")" "--trust-unread-definition"
     assert_not_contains "$(cat "$TMP/calls")" child
     # Content already trusted: no question, with -y and without a terminal
-    in_terminal y --from "$TMP/r.git"
+    in_terminal y --from "$TMP/r.git" --work $WORK
     rc_is 0
     rm -rf "$(definition)"
     . "$DEVVM" -n $VM; stub_from
-    cmd_create -y --from "$TMP/r.git" < /dev/null > "$TMP/out" 2>&1 || fail "create -y failed: $(cat "$TMP/out")"
+    cmd_create -y --from "$TMP/r.git" --work $WORK < /dev/null > "$TMP/out" 2>&1 || fail "create -y failed: $(cat "$TMP/out")"
     assert_not_contains "$(cat "$TMP/out")" "[y/N]"
     assert_contains "$(cat "$TMP/calls")" "child $VM"
 }
@@ -157,7 +159,7 @@ test_y_does_not_answer_the_question() {
 test_trust_unread_definition() {
     make_remote r
     . "$DEVVM" -n $VM; stub_from
-    cmd_create --trust-unread-definition --from "$TMP/r.git" < /dev/null > "$TMP/out" 2>&1 ||
+    cmd_create --trust-unread-definition --from "$TMP/r.git" --work $WORK < /dev/null > "$TMP/out" 2>&1 ||
         fail "create failed: $(cat "$TMP/out")"
     assert_not_contains "$(cat "$TMP/out")" d3-marker
     assert_contains "$(cat "$TMP/calls")" "child $VM"
@@ -166,23 +168,23 @@ test_trust_unread_definition() {
 
 test_same_definition_at_a_later_commit_asks_nothing() {
     make_remote r
-    in_terminal y --from "$TMP/r.git"
+    in_terminal y --from "$TMP/r.git" --work $WORK
     rc_is 0
     rm -rf "$(definition)"
     remote_commit r "later"
     . "$DEVVM" -n $VM; stub_from
-    cmd_create --from "$TMP/r.git/" < /dev/null > "$TMP/out" 2>&1 || fail "asked again: $(cat "$TMP/out")"
+    cmd_create --from "$TMP/r.git/" --work $WORK < /dev/null > "$TMP/out" 2>&1 || fail "asked again: $(cat "$TMP/out")"
     assert_contains "$(cat "$TMP/out")" "Remote:     $TMP/r.git"
     assert_contains "$(cat "$TMP/calls")" "child $VM"
 }
 
 test_changed_definition_shows_the_difference_and_asks() {
     make_remote r
-    in_terminal y --from "$TMP/r.git"
+    in_terminal y --from "$TMP/r.git" --work $WORK
     rc_is 0
     rm -rf "$(definition)"
     remote_commit r "changed" commands.sh $'echo new-line-\e[31mred'
-    in_terminal n --from "$TMP/r.git"
+    in_terminal n --from "$TMP/r.git" --work $WORK
     rc_is 1
     out=$(cat "$TMP/out")
     assert_contains "$out" "+echo new-line-?[31mred"
@@ -190,7 +192,7 @@ test_changed_definition_shows_the_difference_and_asks() {
     assert_contains "$out" "Trust this definition"
     # The same content from another remote asks again
     git_q clone -q --bare "$TMP/r" "$TMP/other.git"
-    in_terminal n --from "$TMP/other.git"
+    in_terminal n --from "$TMP/other.git" --work $WORK
     rc_is 1
     assert_contains "$(cat "$TMP/out")" "Trust this definition"
 }
@@ -199,14 +201,14 @@ test_changed_definition_shows_the_difference_and_asks() {
 # it was neither shown nor named
 test_a_cut_difference_says_so_above_the_question() {
     make_remote r
-    in_terminal y --from "$TMP/r.git"
+    in_terminal y --from "$TMP/r.git" --work $WORK
     rc_is 0
     rm -rf "$(definition)"
     { for i in $(seq 1 280); do printf '# %0950d\n' "$i"; done; echo 'echo HIDDEN-BY-THE-CUT'; } >> "$TMP/r/.devvm/config.env"
     git_q -C "$TMP/r" add -A
     git_q -C "$TMP/r" commit -q -m long
     git_q -C "$TMP/r" push -q "$TMP/r.git" main
-    in_terminal n --from "$TMP/r.git"
+    in_terminal n --from "$TMP/r.git" --work $WORK
     rc_is 1
     out=$(tr -d '\r' < "$TMP/out")
     assert_not_contains "$out" HIDDEN-BY-THE-CUT
@@ -215,13 +217,13 @@ test_a_cut_difference_says_so_above_the_question() {
     assert_contains "$above" "diff --text"
     # Cut by lines: also said above the question
     rm -rf "$(definition)"
-    in_terminal y --trust-unread-definition --from "$TMP/r.git"
+    in_terminal y --trust-unread-definition --from "$TMP/r.git" --work $WORK
     rm -rf "$(definition)"
     for i in $(seq 1 400); do echo "# short $i"; done >> "$TMP/r/.devvm/config.env"
     git_q -C "$TMP/r" add -A
     git_q -C "$TMP/r" commit -q -m many
     git_q -C "$TMP/r" push -q "$TMP/r.git" main
-    in_terminal n --from "$TMP/r.git"
+    in_terminal n --from "$TMP/r.git" --work $WORK
     above=$(tr -d '\r' < "$TMP/out" | grep -B 3 'Trust this definition')
     assert_contains "$above" "not shown"
 }
@@ -235,7 +237,7 @@ test_a_commit_message_does_not_become_code() {
     git_q -C "$TMP/r" add -A
     git_q -C "$TMP/r" commit -q -m stamp
     git_q -C "$TMP/r" push -q "$TMP/r.git" main
-    in_terminal y --from "$TMP/r.git"
+    in_terminal y --from "$TMP/r.git" --work $WORK
     rc_is 0
     rm -rf "$(definition)"
     remote_commit r $'harmless\n\necho INJECTED-ON-WORKSTATION'
@@ -243,7 +245,7 @@ test_a_commit_message_does_not_become_code() {
     git -C "$TMP/r.git" archive main .devvm | tar -xO .devvm/commands.sh | grep -q INJECTED ||
         fail "the test's attack does not work on git archive"
     . "$DEVVM" -n $VM; stub_from
-    cmd_create --from "$TMP/r.git" < /dev/null > "$TMP/out" 2>&1 || fail "asked: $(cat "$TMP/out")"
+    cmd_create --from "$TMP/r.git" --work $WORK < /dev/null > "$TMP/out" 2>&1 || fail "asked: $(cat "$TMP/out")"
     grep -qxF '# stamp: $Format:%b$' "$(definition)/.devvm/commands.sh" || fail "stamp changed: $(cat "$(definition)/.devvm/commands.sh")"
     assert_not_contains "$(cat "$(definition)/.devvm/commands.sh")" INJECTED
     assert_not_contains "$(cat "$TMP/out")" INJECTED
@@ -256,7 +258,7 @@ test_a_link_in_the_definition_stops_before_the_question() {
     git_q -C "$TMP/r" add -A
     git_q -C "$TMP/r" commit -q -m link
     git_q -C "$TMP/r" push -q "$TMP/r.git" main
-    in_terminal y --from "$TMP/r.git"
+    in_terminal y --from "$TMP/r.git" --work $WORK
     rc_is 1
     assert_contains "$(cat "$TMP/out")" "commands.sh"
     assert_contains "$(cat "$TMP/out")" "link"
@@ -269,14 +271,14 @@ test_a_link_in_the_definition_stops_before_the_question() {
 # the line behind it from the question
 test_a_nul_byte_or_invalid_utf8_stops_before_the_question() {
     make_remote r
-    in_terminal y --from "$TMP/r.git"
+    in_terminal y --from "$TMP/r.git" --work $WORK
     rc_is 0
     rm -rf "$(definition)"
     printf 'echo first\n\0\necho SOURCED-AFTER-NUL\n' >> "$TMP/r/.devvm/config.env"
     git_q -C "$TMP/r" add -A
     git_q -C "$TMP/r" commit -q -m nul
     git_q -C "$TMP/r" push -q "$TMP/r.git" main
-    in_terminal y --from "$TMP/r.git"
+    in_terminal y --from "$TMP/r.git" --work $WORK
     rc_is 1
     assert_contains "$(cat "$TMP/out")" "config.env"
     assert_contains "$(cat "$TMP/out")" "NUL"
@@ -287,7 +289,7 @@ test_a_nul_byte_or_invalid_utf8_stops_before_the_question() {
     git_q -C "$TMP/r" add -A
     git_q -C "$TMP/r" commit -q -m latin
     git_q -C "$TMP/r" push -q -f "$TMP/r.git" main
-    in_terminal y --from "$TMP/r.git"
+    in_terminal y --from "$TMP/r.git" --work $WORK
     rc_is 1
     assert_contains "$(cat "$TMP/out")" "commands.sh"
     assert_contains "$(cat "$TMP/out")" "UTF-8"
@@ -301,7 +303,7 @@ test_a_folder_definition_link_stops() {
     git_q -C "$TMP/r" commit -q -m link
     git_q clone -q --bare "$TMP/r" "$TMP/r.git"
     . "$DEVVM" -n $VM; stub_from
-    create_fails --trust-unread-definition --from "$TMP/r.git"
+    create_fails --trust-unread-definition --from "$TMP/r.git" --work $WORK
     assert_contains "$(cat "$TMP/out")" ".devvm"
     [ ! -e "$(definition)" ] || fail "definition stored"
 }
@@ -311,7 +313,7 @@ test_written_files_are_checked_against_the_tree() {
     . "$DEVVM" -n $VM; stub_from
     # A blob that comes out different from its id stops create and leaves nothing
     defs_blob() { echo tampered; }
-    create_fails --trust-unread-definition --from "$TMP/r.git"
+    create_fails --trust-unread-definition --from "$TMP/r.git" --work $WORK
     assert_contains "$(cat "$TMP/out")" "does not match"
     [ ! -e "$(definition)" ] || fail "definition stored"
     assert_not_contains "$(cat "$TMP/calls")" child
@@ -322,11 +324,11 @@ test_a_vm_that_was_not_made_leaves_no_definition() {
     make_remote r
     . "$DEVVM" -n $VM; stub_from
     create_vm_from_definition() { return 3; }
-    create_fails --trust-unread-definition --from "$TMP/r.git"
+    create_fails --trust-unread-definition --from "$TMP/r.git" --work $WORK
     [ ! -e "$(definition)" ] || fail "definition left without a VM"
     # When libvirt cannot say whether the VM exists, the definition stays
     virsh() { case "$1" in dominfo|list) return 1 ;; esac; }
-    create_fails --trust-unread-definition --from "$TMP/r.git"
+    create_fails --trust-unread-definition --from "$TMP/r.git" --work $WORK
     [ -e "$(definition)" ] || fail "definition removed although libvirt could not say"
 }
 
@@ -339,7 +341,7 @@ test_executable_bit_comes_from_the_mode() {
     git_q -C "$TMP/r" commit -q -m modes
     git_q -C "$TMP/r" push -q "$TMP/r.git" main
     . "$DEVVM" -n $VM; stub_from
-    cmd_create --trust-unread-definition --from "$TMP/r.git" < /dev/null > "$TMP/out" 2>&1 || fail "$(cat "$TMP/out")"
+    cmd_create --trust-unread-definition --from "$TMP/r.git" --work $WORK < /dev/null > "$TMP/out" 2>&1 || fail "$(cat "$TMP/out")"
     [ -x "$(definition)/.devvm/commands.sh" ] || fail "commands.sh not executable"
     [ ! -x "$(definition)/.devvm/config.env" ] || fail "config.env executable"
     assert_eq "$(cat "$(definition)/.devvm/sub/file")" hi "file in a folder"
@@ -350,7 +352,7 @@ test_a_commit_without_devvm_asks_nothing_and_stores_an_empty_definition() {
     git_q -C "$TMP/r" commit -q --allow-empty -m empty
     git_q clone -q --bare "$TMP/r" "$TMP/r.git"
     . "$DEVVM" -n $VM; stub_from
-    cmd_create --from "$TMP/r.git" < /dev/null > "$TMP/out" 2>&1 || fail "$(cat "$TMP/out")"
+    cmd_create --from "$TMP/r.git" --work $WORK < /dev/null > "$TMP/out" 2>&1 || fail "$(cat "$TMP/out")"
     assert_contains "$(cat "$TMP/out")" "no .devvm/"
     [ -d "$(definition)/.devvm" ] || fail "no empty definition"
     grep -q "^commit=$(git -C "$TMP/r.git" rev-parse main)$" "$(definition)/source" || fail "no commit stored"
@@ -369,7 +371,7 @@ test_the_fetch_holds_the_lock_of_the_definitions_repository() {
         esac
         orig_defs_net "$@"
     }
-    cmd_create --trust-unread-definition --from "$TMP/r.git" < /dev/null > "$TMP/out" 2>&1 || fail "$(cat "$TMP/out")"
+    cmd_create --trust-unread-definition --from "$TMP/r.git" --work $WORK < /dev/null > "$TMP/out" 2>&1 || fail "$(cat "$TMP/out")"
     assert_not_contains "$(cat "$TMP/calls")" fetch-unlocked
 }
 
@@ -379,23 +381,23 @@ test_commit_option_and_default_branch() {
     remote_commit r second commands.sh 'echo second'
     git_q -C "$TMP/r.git" branch other "$first"
     . "$DEVVM" -n $VM; stub_from
-    cmd_create --trust-unread-definition --commit other --from "$TMP/r.git" < /dev/null > "$TMP/out" 2>&1 ||
+    cmd_create --trust-unread-definition --commit other --from "$TMP/r.git" --work $WORK < /dev/null > "$TMP/out" 2>&1 ||
         fail "$(cat "$TMP/out")"
     grep -q "^commit=$first$" "$(definition)/source" || fail "not the commit of branch other"
     rm -rf "$(definition)"
     git -C "$TMP/r.git" symbolic-ref HEAD refs/heads/other
-    cmd_create --trust-unread-definition --from "$TMP/r.git" < /dev/null > "$TMP/out" 2>&1 || fail "$(cat "$TMP/out")"
+    cmd_create --trust-unread-definition --from "$TMP/r.git" --work $WORK < /dev/null > "$TMP/out" 2>&1 || fail "$(cat "$TMP/out")"
     grep -q "^commit=$first$" "$(definition)/source" || fail "not the commit of the default branch"
 }
 
 test_values_from_outside_that_begin_with_a_dash_are_refused() {
     make_remote r
     . "$DEVVM" -n $VM; stub_from
-    create_fails --trust-unread-definition --commit --upload-pack=touch --from "$TMP/r.git"
+    create_fails --trust-unread-definition --commit --upload-pack=touch --from "$TMP/r.git" --work $WORK
     assert_contains "$(cat "$TMP/out")" "--commit"
     # A default branch whose name the remote chooses
     git -C "$TMP/r.git" symbolic-ref HEAD refs/heads/-x
-    create_fails --trust-unread-definition --from "$TMP/r.git"
+    create_fails --trust-unread-definition --from "$TMP/r.git" --work $WORK
     assert_contains "$(cat "$TMP/out")" "default branch"
     [ ! -e "$(definition)" ] || fail "definition stored"
 }
@@ -423,7 +425,7 @@ test_work_remote_and_branch_never_reach_git_here() {
     printf '#!/bin/sh\necho "$*" >> %q\nexec /usr/bin/git "$@"\n' "$TMP/git.log" > "$TMP/bin/git"
     chmod +x "$TMP/bin/git"
     PATH=$TMP/bin:$PATH
-    cmd_create --trust-unread-definition --from "$TMP/r.git" --work https://example.invalid/workowner/workrepo \
+    cmd_create --trust-unread-definition --from "$TMP/r.git" --work $WORK --work https://example.invalid/workowner/workrepo \
         --branch workbranch < /dev/null > "$TMP/out" 2>&1 || fail "$(cat "$TMP/out")"
     [ -s "$TMP/git.log" ] || fail "the wrapper saw no git call"
     assert_not_contains "$(cat "$TMP/git.log")" workowner
@@ -433,10 +435,24 @@ test_work_remote_and_branch_never_reach_git_here() {
     grep -q '^repo=workrepo$' "$(definition)/source" || fail "repository name not stored"
 }
 
+# First user: a path of the workstation as the work repository cannot be cloned by the VM
+test_a_path_as_work_repository_is_refused_before_anything_is_made() {
+    make_remote r
+    . "$DEVVM" -n $VM; stub_from
+    create_fails --trust-unread-definition --from "$TMP/r.git"
+    assert_contains "$(cat "$TMP/out")" "--work"
+    assert_contains "$(cat "$TMP/out")" "the VM cannot reach"
+    assert_not_contains "$(cat "$TMP/out")" Fetching
+    create_fails --trust-unread-definition --from "$TMP/r.git" --work "$TMP/r.git"
+    assert_contains "$(cat "$TMP/out")" "the VM cannot reach"
+    assert_not_contains "$(cat "$TMP/calls")" child
+    [ ! -e "$(definition)" ] || fail "definition stored"
+}
+
 test_n_is_required() {
     make_remote r
     . "$DEVVM"; stub_from
-    create_fails --trust-unread-definition --from "$TMP/r.git"
+    create_fails --trust-unread-definition --from "$TMP/r.git" --work $WORK
     assert_contains "$(cat "$TMP/out")" "-n VM"
 }
 
@@ -684,7 +700,7 @@ test_create_from_reads_no_file_of_the_current_folder() {
     id -nG | tr ' ' '\n' | grep -qx libvirt || skip "not in the libvirt group"
     marked_checkout
     make_remote r
-    out=$("$DEVVM" -n d3-unit-$RANDOM create --from "$TMP/r.git" < /dev/null 2>&1) && fail "created: $out"
+    out=$("$DEVVM" -n d3-unit-$RANDOM create --from "$TMP/r.git" --work $WORK < /dev/null 2>&1) && fail "created: $out"
     assert_not_contains "$out" checkout-marker
     assert_not_contains "$out" d3-marker
     assert_contains "$out" "--trust-unread-definition"

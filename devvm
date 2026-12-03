@@ -1188,6 +1188,13 @@ create_from_remote() {
     check_remote --from "$from"
     work=${work:-$from}
     check_remote --work "$work"
+    # The VM clones the work repository itself, and sees no folder of this workstation
+    if [[ $work == /* ]]; then
+        echo "The work repository $work is a folder of this workstation, which the VM cannot reach:" >&2
+        echo "it clones the work repository itself. Give --work with an address the VM can reach" >&2
+        echo "(https://, ssh:// or USER@HOST:PATH); a path works for --from only." >&2
+        exit 1
+    fi
     if [ -n "$branch" ] && ! plain_ref "$branch"; then
         echo "--branch takes a branch name in letters, digits and . _ / - only: $(vm_text "$(fit "$branch")")" >&2
         exit 1
