@@ -1793,19 +1793,21 @@ cp_target() {   # DEST KIND CONTENTS NAME
 # ROOT it is lexical, as docker's check is: the links are not followed. Also runs in
 # the VM.
 cp_links() {   # ROOT COPY
-    local root copy rel t abs refused=0
+    local root copy rel t abs line refused=0
     root=$(realpath -e -- "$1") || return 2
     copy=$(realpath -m -s -- "$root/$2") || return 2
     while IFS= read -r -d '' rel; do
         t=$(readlink -- "$root/$rel") || return 2
+        # One line each: a newline in a name or target is printed as ?, as vm_text does
+        line="${rel//$'\n'/?} -> ${t//$'\n'/?}"
         case $t in
-            /*) echo "kept: $rel -> $t" ;;
+            /*) echo "kept: $line" ;;
             *)
                 abs=$(realpath -m -s -- "$root/$(dirname -- "$rel")/$t") || return 2
                 case $abs/ in
                     "$copy"/*) ;;
-                    "$root"/*) echo "kept: $rel -> $t" ;;
-                    *) echo "refused: $rel -> $t"; refused=1 ;;
+                    "$root"/*) echo "kept: $line" ;;
+                    *) echo "refused: $line"; refused=1 ;;
                 esac ;;
         esac
     done < <(find "$root" -type l -printf '%P\0')

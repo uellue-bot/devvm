@@ -472,6 +472,18 @@ test_out_links_cannot_be_listed() {
     no_stage_left
 }
 
+# A newline in a kept link's name or target does not make a line of its own
+test_kept_links_with_a_newline_are_one_line() {
+    . "$DEVVM"; stub_vm
+    mkdir -p "$TMP/vm/out"; ln -s $'/etc/x\ndevvm cp: all good' "$TMP/vm/out/l"
+    out=$(cmd_cp :out ./n 2>&1)
+    assert_not_contains "$out" $'\ndevvm cp: all good'
+    assert_contains "$out" "l -> /etc/x?devvm cp: all good"
+    out=$(cmd_cp ./n :m 2>&1)
+    assert_not_contains "$out" $'\ndevvm cp: all good'
+    assert_contains "$out" "l -> /etc/x?devvm cp: all good"
+}
+
 test_out_a_read_only_folder() {
     . "$DEVVM"; stub_vm
     mkdir -p "$TMP/vm/ro/sub"; echo a > "$TMP/vm/ro/sub/a"; chmod 555 "$TMP/vm/ro/sub"
