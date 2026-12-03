@@ -1081,6 +1081,11 @@ defs_blob() { defs_git cat-file blob "$1"; }
 # lock it as well
 DEFS_LOCK_FD=''
 defs_lock() {
+    local p
+    # touch and mkdir follow a link: refuse one in the lock's path
+    for p in "$DEFS_GIT" "$DEFS_GIT/devvm.lock"; do
+        [ ! -L "$p" ] || { echo "$p is a link; devvm locks only a file of its own there. Remove the link." >&2; exit 1; }
+    done
     as_user mkdir -p "$DEFS_GIT"
     as_user touch "$DEFS_GIT/devvm.lock"
     exec {DEFS_LOCK_FD}< "$DEFS_GIT/devvm.lock"

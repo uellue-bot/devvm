@@ -378,6 +378,17 @@ test_the_fetch_holds_the_lock_of_the_definitions_repository() {
     assert_not_contains "$(cat "$TMP/calls")" fetch-unlocked
 }
 
+# Second review: touch followed a link at the lock's path
+test_a_link_at_the_lock_path_is_refused() {
+    make_remote r
+    mkdir -p "$TMP/pool/definitions.git"
+    ln -s "$TMP/elsewhere" "$TMP/pool/definitions.git/devvm.lock"
+    . "$DEVVM" -n $VM; stub_from
+    create_fails --trust-unread-definition --from "$TMP/r.git" --work $WORK
+    assert_contains "$(cat "$TMP/out")" "devvm.lock"
+    [ ! -e "$TMP/elsewhere" ] || fail "touch followed the link"
+}
+
 test_commit_option_and_default_branch() {
     make_remote r
     first=$(git -C "$TMP/r.git" rev-parse main)
