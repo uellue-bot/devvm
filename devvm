@@ -42,7 +42,13 @@ libvirt_group_hint() {
 }
 
 # Site-specific settings of the invoking user, shared by all projects, created by `setup`
-SITE_ENV=$USER_HOME/.config/devvm/site.env
+# Read-only: a project's config.env must not point devvm to a site file of its own,
+# which could allow `ssh -A` (the test is for a devvm that is sourced twice, as the unit
+# tests do)
+if [[ $(declare -p SITE_ENV 2> /dev/null) != "declare -r"* ]]; then
+    SITE_ENV=$USER_HOME/.config/devvm/site.env
+    readonly SITE_ENV
+fi
 
 # Ask a yes/no question; exits unless answered with y. Without a terminal there is no one
 # to ask, so fail loudly instead of reading EOF; HINT says how to skip the question.
@@ -220,9 +226,6 @@ ENV_VM_NAME=   # only if exported: a re-sourced devvm (unit tests) has its own f
 if [ -n "${DEVVM_VM_NAME:-}" ] && [[ ${DEVVM_VM_NAME@a} == *x* ]]; then ENV_VM_NAME=$DEVVM_VM_NAME; fi
 # shellcheck source=defaults.env
 source "$HERE/defaults.env"
-# The agent account comes from site.env only, neither from a project nor from the
-# environment (change d7-devvm-agent-machine, decision 13, which defines the line)
-unset DEVVM_AGENT_ACCOUNT
 if [ -f "$SITE_ENV" ]; then
     # shellcheck source=/dev/null
     source "$SITE_ENV"
@@ -232,7 +235,6 @@ else
     echo "Missing $SITE_ENV, run: $PROG setup" >&2
     exit 1
 fi
-site_agent_account=${DEVVM_AGENT_ACCOUNT:-}
 
 # The VM that devvm use set for this checkout: a file in the checkout's own git
 # directory (.git, or .git/worktrees/<name> of a linked worktree), so it is per
@@ -280,7 +282,15 @@ if [ -n "$PROJECT_DIR" ] && [ -f "$PROJECT_DIR/config.env" ]; then
 fi
 eval "$site_limits"
 eval "$saved_env"
-DEVVM_AGENT_ACCOUNT=$site_agent_account
+# The agent account is named by site.env alone: not by a project's file, not by the
+# environment (change d7-devvm-agent-machine, decision 13, which defines the line).
+# Read from the file itself, in a subshell that starts without the variable, so that no
+# variable of the project's file or the environment can stand in for it.
+DEVVM_AGENT_ACCOUNT=
+if [ -f "$SITE_ENV" ]; then
+    # shellcheck source=/dev/null
+    DEVVM_AGENT_ACCOUNT=$(unset DEVVM_AGENT_ACCOUNT; source "$SITE_ENV" > /dev/null 2>&1 || true; echo "${DEVVM_AGENT_ACCOUNT:-}")
+fi
 if [ -n "$REPO_ROOT" ]; then
     : "${DEVVM_VM_REPO:=$(repo_name)}"
     : "${DEVVM_VM_PREFIX:=$(default_prefix)}"

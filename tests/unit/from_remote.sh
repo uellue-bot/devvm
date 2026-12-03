@@ -487,6 +487,21 @@ test_agent_account_from_site_env_only() {
     assert_eq "$DEVVM_AGENT_ACCOUNT" from-site "with the line in site.env"
 }
 
+# Review F1: devvm's own helper variable, re-applied from the environment or set by a
+# project's file, stood in for the site's line
+test_agent_account_not_from_a_helper_variable() {
+    out=$(export site_agent_account=from-env; . "$DEVVM" -n $VM; echo "[${DEVVM_AGENT_ACCOUNT:-}]")
+    assert_eq "$out" "[]" "with site_agent_account in the environment"
+    mkdir .devvm
+    echo "site_agent_account=from-project" > .devvm/config.env
+    out=$(. "$DEVVM" -n $VM; echo "[${DEVVM_AGENT_ACCOUNT:-}]")
+    assert_eq "$out" "[]" "with site_agent_account in config.env"
+    echo "DEVVM_AGENT_ACCOUNT=from-fake" > "$TMP/fake-site.env"
+    echo "SITE_ENV=$TMP/fake-site.env" > .devvm/config.env
+    out=$(. "$DEVVM" -n $VM 2>&1; echo "[${DEVVM_AGENT_ACCOUNT:-}]") || true
+    assert_not_contains "$out" from-fake
+}
+
 # A stored definition for the VM: the VM made with --from
 store_definition() {   # [with a .devvm/ that prints d3-marker]
     mkdir -p "$(definition)/.devvm"
