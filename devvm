@@ -835,6 +835,21 @@ next_steps() {
     fi
 }
 
+# The VM's network must be running before a disk is made for the VM. libvirt's own
+# message says why not; the usual reason is a host that is itself on the network's subnet.
+ensure_network() {
+    local err
+    if virsh net-info "$DEVVM_NETWORK" 2>/dev/null | grep -q '^Active: *yes'; then
+        return
+    fi
+    if ! err=$(virsh net-start "$DEVVM_NETWORK" 2>&1); then
+        echo "$err" >&2
+        echo "Cannot start network $DEVVM_NETWORK. If this host is itself on the subnet of that" >&2
+        echo "network (a VM often is), give the network another subnet: virsh net-edit $DEVVM_NETWORK" >&2
+        exit 1
+    fi
+}
+
 cmd_create() {
     local no_wait=
     case "${1:-}" in
@@ -848,6 +863,7 @@ cmd_create() {
     fi
     [ -r "$DEVVM_SSH_PUBKEY_FILE" ] || { echo "Cannot read $DEVVM_SSH_PUBKEY_FILE" >&2; exit 1; }
     check_limits
+    ensure_network
     echo "Creating $DEVVM_VM_NAME: $DEVVM_VCPUS vCPUs, $DEVVM_RAM_MB MB RAM, $DEVVM_DISK_GB GB disk"
     plan_mounts
     local fs_opts=() i
@@ -896,7 +912,6 @@ cmd_create() {
     write_known_hosts
 
     as_user qemu-img create -q -f qcow2 -F qcow2 -b "$BASE_DIR/$IMAGE_FILE" "$DISK" "${DEVVM_DISK_GB}G"
-    virsh net-start "$DEVVM_NETWORK" &>/dev/null || true
     virt-install --name "$DEVVM_VM_NAME" --vcpus "$DEVVM_VCPUS" --memory "$DEVVM_RAM_MB" \
         --cpu host-passthrough --osinfo "$DEVVM_OS_VARIANT" \
         --disk path="$DISK",bus=virtio \

@@ -66,7 +66,10 @@ Main settings: `VM_PREFIX` (default `<main repository name>-`), `VM_NAME`, `VCPU
 ## create
 
 1. Refuse if the VM or its disk exists, the public key is unreadable, or a size limit
-   is exceeded. Print the size.
+   is exceeded. Print the size. Start libvirt's network if it is not active; if that
+   fails, print libvirt's message and the likeliest cause (a host on the network's own
+   subnet) and stop, before any disk is made. [uellue-bot/devvm#10, trial of
+   2026-12-01]
 2. Plan the mounts (below); shares need `virtiofsd` on the host.
 3. Download the Debian cloud image of `DEVVM_IMAGE_RELEASE` into `<pool>/base/` once,
    verified against the release's `SHA512SUMS`. A bump is deliberate; `prune` deletes
