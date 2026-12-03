@@ -735,6 +735,8 @@ test_a_vm_marked_in_only_one_of_two_libvirts_is_refused() {
     run_devvm -n $VM ssh -A true
     [ "$RC" -ne 0 ] || fail "ssh -A went on (reverse): $(cat "$TMP/out")"
     assert_contains "$(cat "$TMP/out")" "Cannot tell whether $VM is an agent machine"
+    assert_contains "$(cat "$TMP/out")" "(from $TMP/pool/$VM.definition/.devvm/config.env) it is ordinary"
+    assert_not_contains "$(cat "$TMP/out")" "command not found"
     [ ! -e "$TMP/connected" ] || fail "connected: $(cat "$TMP/connected")"
     # A checkout's config.env that names the libvirt of a marked VM
     rm -rf "$TMP/pool/$VM.definition" "$TMP/libvirt/$VM.meta"

@@ -482,6 +482,23 @@ else
     exit 1
 fi
 
+# Where a setting comes from, for messages: the last of the sources that sets it.
+# Defined before start-up uses it (the refusal of a VM marked in one libvirt only).
+setting_origin() {
+    local f
+    if grep -q "^declare -x $1=" <<< "$saved_env"; then
+        echo "the environment"
+        return
+    fi
+    for f in ${PROJECT_DIR:+"$PROJECT_DIR/config.env"} "$SITE_ENV"; do
+        if [ -f "$f" ] && grep -Eq "^[[:space:]]*(export[[:space:]]+)?$1=" "$f"; then
+            echo "$f"
+            return
+        fi
+    done
+    echo "$HERE/defaults.env"
+}
+
 # The VM that devvm use set for this checkout: a file in the checkout's own git
 # directory (.git, or .git/worktrees/<name> of a linked worktree), so it is per
 # worktree, never committed, and goes with the worktree. Not git config --worktree:
@@ -1218,21 +1235,6 @@ print_shares() {
     done
 }
 
-# Where a setting comes from, for messages: the last of the sources that sets it
-setting_origin() {
-    local f
-    if grep -q "^declare -x $1=" <<< "$saved_env"; then
-        echo "the environment"
-        return
-    fi
-    for f in ${PROJECT_DIR:+"$PROJECT_DIR/config.env"} "$SITE_ENV"; do
-        if [ -f "$f" ] && grep -Eq "^[[:space:]]*(export[[:space:]]+)?$1=" "$f"; then
-            echo "$f"
-            return
-        fi
-    done
-    echo "$HERE/defaults.env"
-}
 
 # The shared folders in the VM's definition, "TAG SOURCE" per line
 vm_shares() {
