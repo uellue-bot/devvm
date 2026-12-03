@@ -234,6 +234,35 @@ test_a_link_in_the_definition_stops_before_the_question() {
     assert_not_contains "$(cat "$TMP/calls")" child
 }
 
+# Review F3: git diff shows a file with a NUL byte as "Binary files differ", which hid
+# the line behind it from the question
+test_a_nul_byte_or_invalid_utf8_stops_before_the_question() {
+    make_remote r
+    in_terminal y --from "$TMP/r.git"
+    rc_is 0
+    rm -rf "$(definition)"
+    printf 'echo first\n\0\necho SOURCED-AFTER-NUL\n' >> "$TMP/r/.devvm/config.env"
+    git_q -C "$TMP/r" add -A
+    git_q -C "$TMP/r" commit -q -m nul
+    git_q -C "$TMP/r" push -q "$TMP/r.git" main
+    in_terminal y --from "$TMP/r.git"
+    rc_is 1
+    assert_contains "$(cat "$TMP/out")" "config.env"
+    assert_contains "$(cat "$TMP/out")" "NUL"
+    assert_not_contains "$(cat "$TMP/out")" "[y/N]"
+    [ ! -e "$(definition)" ] || fail "definition stored"
+    git_q -C "$TMP/r" reset -q --hard HEAD~1
+    printf 'echo \377\376\n' >> "$TMP/r/.devvm/commands.sh"
+    git_q -C "$TMP/r" add -A
+    git_q -C "$TMP/r" commit -q -m latin
+    git_q -C "$TMP/r" push -q -f "$TMP/r.git" main
+    in_terminal y --from "$TMP/r.git"
+    rc_is 1
+    assert_contains "$(cat "$TMP/out")" "commands.sh"
+    assert_contains "$(cat "$TMP/out")" "UTF-8"
+    [ ! -e "$(definition)" ] || fail "definition stored"
+}
+
 test_a_folder_definition_link_stops() {
     git_q init -q -b main "$TMP/r"
     ln -s /etc "$TMP/r/.devvm"

@@ -1071,6 +1071,13 @@ definition_entries() {   # TREE
         fi
         total=$((total + size))
         [ $total -le $DEF_MAX_BYTES ] || { echo "The .devvm/ of this commit is larger than $DEF_MAX_BYTES bytes; not used" >&2; exit 1; }
+        # Text only: git diff shows a file with a NUL byte as binary, without its lines
+        if [ "$(defs_git cat-file blob "$oid" | tr -d '\000' | wc -c)" != "$size" ]; then
+            echo "The .devvm/ of this commit has a NUL byte in .devvm/$path, so it cannot be shown; not used" >&2
+            exit 1
+        fi
+        defs_git cat-file blob "$oid" | iconv -f UTF-8 -t UTF-8 > /dev/null 2>&1 ||
+            { echo "The .devvm/ of this commit has .devvm/$path, which is not valid UTF-8 text; not used" >&2; exit 1; }
         echo "$mode $oid $size $path"
     done < <(defs_git ls-tree -r -z -l "$1")
 }
@@ -1221,12 +1228,12 @@ create_from_remote() {
         if [ -n "$old" ] && defs_git cat-file -e "$old^{tree}" 2> /dev/null; then
             echo
             echo "The .devvm/ differs from the one trusted before for this remote. The difference:"
-            defs_git diff --no-ext-diff --no-textconv --no-color "$old" "$tree" -- 2> /dev/null | show_text 300
-            echo "All of it: git -C $DEFS_GIT diff --no-ext-diff --no-textconv $old $tree | cat -v"
+            defs_git diff --text --no-ext-diff --no-textconv --no-color "$old" "$tree" -- 2> /dev/null | show_text 300
+            echo "All of it: git -C $DEFS_GIT diff --text --no-ext-diff --no-textconv $old $tree | cat -v"
         else
             echo "Files of .devvm/, not trusted yet:"
             while read -r _ _ size path; do printf '  %8s  %s\n' "$size" "$path"; done <<< "$entries"
-            echo "To read them: git -C $DEFS_GIT diff --no-ext-diff --no-textconv $EMPTY_TREE $tree | cat -v"
+            echo "To read them: git -C $DEFS_GIT diff --text --no-ext-diff --no-textconv $EMPTY_TREE $tree | cat -v"
         fi
         echo
         read -rp "Trust this definition and run it on this workstation? [y/N] " answer || answer=

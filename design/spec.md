@@ -125,8 +125,11 @@ d3-create-from-remote, whose design gives each decision its source]:
    (creates may run at the same time); resolve the commit id once.
 3. The tree `.devvm` of the commit: none asks nothing; a `.devvm` that is not a folder,
    an entry that is a link or submodule, a path part `.`, `..`, `.git` or with other
-   than `[A-Za-z0-9._+-]`, more than 100 files or 1 MiB stop `create` before the
-   question.
+   than `[A-Za-z0-9._+-]`, more than 100 files or 1 MiB, a file with a NUL byte or
+   that is not valid UTF-8 stop `create` before the question. Text only, since `git
+   diff` shows a file with a NUL byte as "Binary files differ" and hid the line behind
+   the NUL, which a "yes" then ran (review of the code, F3, reproduced); the difference
+   is shown with `--text` as well.
 4. Print remote, owner (from the address: a GitHub account, "as far as the address
    shows" for another host, "a folder of this workstation" for a path; for the account
    of `DEVVM_AGENT_ACCOUNT` what trusting it means) and commit, also when nothing is
