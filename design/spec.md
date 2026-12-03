@@ -184,7 +184,10 @@ Main settings: `VM_PREFIX` (default `<main repository name>-`), `VM_NAME`, `VCPU
   `-V` and `-Q` print no configuration and are told so. Into an agent machine (d7) `-A`
   is refused whatever the line says; until d7 exists, `vm_is_agent_machine` answers no.
   Port forwardings are not touched (the README documents `-L`); a Unix-socket forward
-  (`-R /tmp/a.sock:$SSH_AUTH_SOCK`) does what `-A` does and is not refused. `HOME` set
+  (`-R /tmp/a.sock:$SSH_AUTH_SOCK`) does what `-A` does and is not refused: documented,
+  not guarded [owner, 2026-12-03]. devvm guards its own connections only; a person's own
+  `ssh` to the VM's address takes whatever their configuration says: "we just let them"
+  [owner, 2026-12-03]. `HOME` set
   to a folder with another `site.env` is the user's own doing and accepted. A project's
   `commands.sh` is code that devvm runs and can set the line; guarding that is the trust
   question of `create --from` (d3). `-K` (GSSAPI delegation) is outside the three
