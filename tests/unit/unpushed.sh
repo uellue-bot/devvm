@@ -176,6 +176,18 @@ test_what_the_vm_says_is_data() {
     assert_contains "$(cat "$TMP/out")" "2 changed files"
 }
 
+test_c1_controls_and_bidi_overrides_do_not_reach_the_terminal() {
+    . "$DEVVM"; stub_vm
+    local bad
+    for bad in $'\xc2\x9b2J' $'\xe2\x80\xae'; do
+        vm_ssh() { printf 'W\t/home/x/r%s\t2\nB\t/home/x/q\t1\tb%s\n' "$bad" "$bad"; }
+        assert_fails cmd_reset
+        case $(cat "$TMP/out") in *"$bad"*) fail "bytes of $bad reached the terminal" ;; esac
+        assert_contains "$(cat "$TMP/out")" "2 changed files"
+        assert_contains "$(cat "$TMP/out")" "1 commit on no remote"
+    done
+}
+
 test_at_most_20_lines() {
     . "$DEVVM"; stub_vm
     vm_ssh() { for i in $(seq 25); do printf 'W\t/home/x/r%s\t1\n' "$i"; done; }

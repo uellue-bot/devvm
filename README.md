@@ -323,7 +323,8 @@ checkout that `push` fills, is compared with the host repository: branches the h
 not have are listed as "not fetched to the host" (`devvm fetch` brings them), and outside
 a host repository as "cannot be compared". If the VM is shut off, saved or paused, or
 git fails in a repository, `reset` says so and asks as well. Nothing found: no question.
-Without a terminal the question fails, so scripts say `devvm reset -y`. Not counted:
+Names from the VM are shown as printable ASCII, every other character (an umlaut, say) as
+`?`. Without a terminal the question fails, so scripts say `devvm reset -y`. Not counted:
 stashes, commits on a detached HEAD, and files outside the repositories; the question
 says that everything else changed in the VM since the snapshot is lost as well.
 

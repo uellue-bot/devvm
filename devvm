@@ -1136,10 +1136,11 @@ done
 EOS
 )
 
-# Text from the VM reaches the terminal: without control characters (what the VM says is
-# data)
+# Text from the VM reaches the terminal: printable ASCII only, every other byte shown as
+# "?" (what the VM says is data; this also keeps C1 controls and bidirectional overrides,
+# which UTF-8 writes with bytes above 127, away from the terminal)
 vm_text() {
-    printf '%s' "$1" | LC_ALL=C tr -d '\000-\037\177'
+    printf '%s' "$1" | LC_ALL=C tr -c '\040-\176' '?'
 }
 
 # Print what a revert of the VM would delete, one finding per line, at most 20, and one
