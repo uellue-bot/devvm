@@ -93,7 +93,8 @@ free to do all of that, while its mistakes must not hit the host [README].
 - **N5 Predictable CLI** (from the hallway test): one devvm message instead of raw
   libvirt errors; commands refuse arguments they do not take; help on stdout with exit
   0; the error after a long usage text; a confirmation without a terminal fails and says
-  how to skip it; devvm's own words instead of virsh's output. [HT, 00393ca, a15003f]
+  how to skip it; devvm's own words instead of virsh's output; a hint repeats `-n NAME`
+  where the user gave it. [HT, 00393ca, a15003f; uellue-bot/devvm#10, trial of 2026-12-01]
 - **N6 Fail early and loudly**: commands on a missing VM fail at once, not after
   timeouts; a network that cannot be started stops `create` with libvirt's message
   before a disk exists [uellue-bot/devvm#10, trial of 2026-12-01]; failed provisioning

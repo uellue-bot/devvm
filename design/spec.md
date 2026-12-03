@@ -302,6 +302,10 @@ message that names a missing file says how to create it (`test` without
 names `create`; `start` on a running VM says "already running"; the help lists
 `setup-dev` with the commands for all VMs. [owner, 2026-11-07]
 
+From the trial of 2026-12-01 [uellue-bot/devvm#10]: a hint that names a command for the
+VM spells `-n NAME` when the name came from `-n` or the environment (`create`'s,
+`next_steps`' and `setup-dev`'s), because the VM of the checkout is another one then.
+
 ## Install and update
 
 `install.sh` links `devvm` into `~/.local/bin`, from the clone it runs in or from a

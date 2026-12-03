@@ -64,4 +64,39 @@ test_failed_create_leaves_no_disk_and_can_be_repeated() {
     [ -e "$DISK" ] || fail "disk $DISK of a VM that was made is gone"
 }
 
+# The commands a hint names address the VM the user addressed: with -n or from the
+# environment they say -n NAME, as the VM of this checkout would not be the one
+test_create_hint_names_the_vm_given_with_n() {
+    . "$DEVVM" -n other
+    stub_create
+    out=$(cmd_create --no-wait 2>&1)
+    assert_contains "$out" "Next: $PROG -n other wait && $PROG -n other snapshot"
+}
+
+test_hints_leave_out_n_for_the_vm_of_the_checkout() {
+    . "$DEVVM"
+    stub_create
+    out=$(cmd_create --no-wait 2>&1)
+    assert_contains "$out" "Next: $PROG wait && $PROG snapshot"
+}
+
+test_next_steps_name_the_vm_given_in_the_environment() {
+    export DEVVM_VM_NAME=other
+    . "$DEVVM"
+    out=$(next_steps)
+    assert_contains "$out" "$PROG -n other setup-dev"
+    assert_contains "$out" "$PROG -n other ssh"
+    assert_contains "$out" "$PROG -n other snapshot dev"
+    assert_contains "$out" "$PROG -n other test"
+    assert_not_contains "$out" "$PROG setup-dev"
+}
+
+test_setup_dev_hint_names_the_vm_given_with_n() {
+    . "$DEVVM" -n other
+    vm_run() { :; }
+    out=$(cmd_setup_dev)
+    assert_contains "$out" "Next: $PROG -n other ssh"
+    assert_contains "$out" "$PROG -n other snapshot dev, and later $PROG -n other reset dev"
+}
+
 run_tests

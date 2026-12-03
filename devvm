@@ -816,23 +816,33 @@ vm_workspace_host() {
 
 # What to do with a new VM, for the two uses: interactive development and test runs
 next_steps() {
-    local ws=$GUEST_WS
+    local ws=$GUEST_WS p
+    p=$(prog_for_vm)
     echo
     echo "$DEVVM_VM_NAME is ready, with snapshot \"clean\" to return to. Next, depending on the use:"
     echo "  Interactive development:"
     if [ "$DEVVM_SHARE_WORKSPACE" != 1 ]; then
-        echo "    $PROG push               the branch checked out here, to ~/$DEVVM_VM_REPO in the VM"
+        echo "    $p push               the branch checked out here, to ~/$DEVVM_VM_REPO in the VM"
     fi
-    echo "    $PROG setup-dev          git identity from the host, install Claude Code"
-    echo "    $PROG snapshot dev       optional: a baseline that keeps Claude Code ($PROG reset dev)"
-    echo "    $PROG ssh                log in, then: claude"
+    echo "    $p setup-dev          git identity from the host, install Claude Code"
+    echo "    $p snapshot dev       optional: a baseline that keeps Claude Code ($p reset dev)"
+    echo "    $p ssh                log in, then: claude"
     echo "  Test runs:"
     if [ -n "${DEVVM_TEST_COMMAND:-}" ]; then
-        echo "    $PROG test [ARGS...]     reset to \"clean\" and run: $DEVVM_TEST_COMMAND [ARGS...]"
+        echo "    $p test [ARGS...]     reset to \"clean\" and run: $DEVVM_TEST_COMMAND [ARGS...]"
     else
-        echo "    $PROG test [ARGS...]     after setting DEVVM_TEST_COMMAND in .devvm/config.env, see README"
-        echo "    or by hand: $PROG reset, then $PROG ssh '...' (runs in $ws)"
+        echo "    $p test [ARGS...]     after setting DEVVM_TEST_COMMAND in .devvm/config.env, see README"
+        echo "    or by hand: $p reset, then $p ssh '...' (runs in $ws)"
     fi
+}
+
+# The command as a hint for this VM has to spell it: with -n NAME when the name was given
+# with -n or in the environment, as the checkout's own VM is another one
+prog_for_vm() {
+    case $VM_NAME_FROM in
+        option|environment) echo "$PROG -n $DEVVM_VM_NAME" ;;
+        *) echo "$PROG" ;;
+    esac
 }
 
 # The VM's network must be running before a disk is made for the VM. libvirt's own
@@ -941,7 +951,7 @@ cmd_create() {
         echo "  volume ${VOL_NAME[i]} at ${VOL_TGT[i]}"
     done
     if [ -n "$no_wait" ]; then
-        echo "Next: $PROG wait && $PROG snapshot"
+        echo "Next: $(prog_for_vm) wait && $(prog_for_vm) snapshot"
         return
     fi
     cmd_wait
@@ -1480,8 +1490,10 @@ cmd_setup_dev() {
         as_user cat "$DEVVM_CLAUDE_TOKEN_FILE" |
             vm_run "$HERE/guest/setup-dev.sh" "$name" "$email" --claude-token-stdin
     fi
-    echo "Next: $PROG ssh, then: claude. Optionally, to keep Claude Code across resets:"
-    echo "      $PROG snapshot dev, and later $PROG reset dev instead of reset"
+    local p
+    p=$(prog_for_vm)
+    echo "Next: $p ssh, then: claude. Optionally, to keep Claude Code across resets:"
+    echo "      $p snapshot dev, and later $p reset dev instead of reset"
 }
 
 # Sourced, e.g. by the unit tests: the functions and settings, no command
