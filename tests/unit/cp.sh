@@ -30,21 +30,33 @@ stub_vm() {
     mkdir -p "$TMP/guard"
     cat > "$TMP/guard/tar" <<EOF
 #!/bin/bash
-root=$(printf %q "$(realpath "$TMP/vm")") dir=. prev=''
-members=()
+root=$(printf %q "$(realpath "$TMP/vm")") dir=\$(realpath .) next='' end=''
+refuse() { echo "the guard refused tar \$* in \$PWD" >> "$TMP/refused"; exit 1; }
+# A path within the root? The folder with its links followed, as tar goes there (an
+# absolute or relative -C, each relative to the one before, as tar has it); a member as
+# named, as tar packs a link as a link, and an absolute member as it is
+inside() { case \$1/ in "\$root"/*) ;; *) return 1 ;; esac; }
 for a in "\$@"; do
-    if [ "\$prev" = -C ]; then dir=\$a; elif [ -n "\${end:-}" ] || [[ \$a != -* ]]; then members+=("\$a"); elif [ "\$a" = -- ]; then end=1; fi
-    prev=\$a
-done
-# The folder with its links followed, as tar goes there; a member as named, as tar packs
-# a link as a link
-dir=\$(realpath -m -- "\$dir")
-for m in . "\${members[@]}"; do
-    case \$(realpath -m -s -- "\$dir/\$m")/ in
-        "\$root"/*) ;;
-        *) echo "the guard refused tar \$* in \$PWD" >> "$TMP/refused"; exit 1 ;;
+    case \$next in
+        dir) dir=\$(cd "\$dir" 2> /dev/null && realpath -m -- "\$a"); next=''; inside "\$dir" || refuse "\$@"; continue ;;
+        file) next=''; continue ;;
+    esac
+    if [ -z "\$end" ]; then
+        case \$a in
+            --) end=1; continue ;;
+            -C|--directory) next=dir; continue ;;
+            --directory=*|-C?*) a=\${a#--directory=}; a=\${a#-C}
+                dir=\$(cd "\$dir" 2> /dev/null && realpath -m -- "\$a"); inside "\$dir" || refuse "\$@"; continue ;;
+            -*f) next=file; continue ;;
+            -*) continue ;;
+        esac
+    fi
+    case \$a in
+        /*) inside "\$(realpath -m -s -- "\$a")" || refuse "\$@" ;;
+        *) inside "\$(realpath -m -s -- "\$dir/\$a")" || refuse "\$@" ;;
     esac
 done
+inside "\$dir" || refuse "\$@"
 exec $(type -P tar) "\$@"
 EOF
     chmod +x "$TMP/guard/tar"
@@ -57,6 +69,26 @@ assert_fails() {
         fail "expected to fail: $* (output: $(cat "$TMP/out"))"
     fi
     [ ! -e "$TMP/refused" ] || fail "$(cat "$TMP/refused")"
+}
+
+# The guard itself: every way of naming a folder or member outside $TMP/vm is refused.
+# The members do not exist, so that a guard that lets one through cannot pack anything.
+test_the_guard_refuses_what_lies_outside_the_vm() {
+    . "$DEVVM"; stub_vm
+    local c
+    for c in "-C $TMP/vm -cf /dev/null -- /no-such-d7" "--directory=/ -cf /dev/null -- no-such-d7" \
+        "--directory / -cf /dev/null -- no-such-d7" "-C/ -cf /dev/null -- no-such-d7" \
+        "-C .. -cf /dev/null -- no-such-d7" "-cf /dev/null -- ../no-such-d7" \
+        "-C d -cf /dev/null -- . -C / no-such-d7"; do
+        rm -f "$TMP/refused"
+        if vm_ssh "tar $c" 2> /dev/null; then fail "ran: tar $c"; fi
+        [ -s "$TMP/refused" ] || fail "not refused: tar $c"
+    done
+    rm -f "$TMP/refused"
+    mkdir "$TMP/vm/d"
+    vm_ssh "tar -C d -cf /dev/null ." || fail "refused d/."
+    vm_ssh "tar -cf /dev/null -- d" || fail "refused d"
+    [ ! -e "$TMP/refused" ] || fail "refused: $(cat "$TMP/refused")"
 }
 
 # Every entry under DIR with type, mode, link target and content, one per line
