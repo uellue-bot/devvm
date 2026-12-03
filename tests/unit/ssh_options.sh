@@ -137,6 +137,21 @@ test_an_agent_path_in_the_configuration_is_refused_on_every_connection() {
     done
 }
 
+test_an_agent_path_for_the_command_git_runs_is_refused() {
+    . "$DEVVM"
+    stub_connection
+    require_repo() { :; }
+    printf '#!/bin/sh\necho git-ran\n' > "$TMP/bin/git"
+    chmod +x "$TMP/bin/git"
+    printf 'Match command "git-*"\n    ForwardAgent /tmp/agent.sock\n' > "$TMP/ssh_config"
+    use_config "$TMP/ssh_config"
+    local sub
+    for sub in fetch push; do
+        assert_fails vm_git "$sub"
+        assert_contains "$(cat "$TMP/out")" "ForwardAgent /tmp/agent.sock"
+    done
+}
+
 test_an_agent_path_is_refused_also_where_dash_a_is_allowed() {
     set_site DEVVM_SSH_FORWARD_AGENT=1
     . "$DEVVM"

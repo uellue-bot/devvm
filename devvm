@@ -624,7 +624,13 @@ vm_run() {
 vm_git() {
     require_repo
     [ -f "$KNOWN_HOSTS" ] || write_known_hosts
-    ssh_check_forwarding "$(require_ip)"
+    # git runs one of these two commands in the VM, and a "Match command" in the user's
+    # configuration can depend on it: ask for both
+    local ip cmd
+    ip=$(require_ip)
+    for cmd in git-upload-pack git-receive-pack; do
+        ssh_check_forwarding "$ip" "$cmd '$DEVVM_VM_REPO'"
+    done
     as_user env GIT_SSH_COMMAND="ssh $SSH_OPTS" \
         git -C "$REPO_ROOT" "$@"
 }
