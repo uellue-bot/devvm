@@ -30,6 +30,7 @@ libvirt_stub() {
                 case " $* " in
                     *" --set "*)
                         [ ! -e "$l/fail-write" ] || { echo "error: XML error: stub" >&2; return 1; }
+                        [ ! -e "$l/kill-on-write" ] || { kill -TERM "$(cat "$TMP/create.pid")"; sleep 5; }
                         printf '%s\n' "${@: -1}" > "$l/$2.meta" ;;
                     *)
                         [ ! -e "$l/fail-read" ] || { echo "error: internal error: stub cannot read" >&2; return 1; }
@@ -272,11 +273,8 @@ test_a_mark_that_cannot_be_written_leaves_nothing_behind() {
 
 test_create_interrupted_before_the_mark_leaves_nothing_behind() {
     agent_child
-    # virt-install defines the VM, then devvm is interrupted
-    virt-install() {
-        echo "$DEVVM_VM_NAME" >> "$TMP/libvirt/vms"; echo virt-install >> "$TMP/libvirt/calls"
-        kill -TERM "$(cat "$TMP/create.pid")"; sleep 5
-    }
+    # virt-install has made the VM; devvm is interrupted as it writes the mark
+    : > "$TMP/libvirt/kill-on-write"
     create_fails
     assert_contains "$(cat "$TMP/libvirt/calls")" virt-install
     assert_contains "$(cat "$TMP/out")" "no VM was left behind"
@@ -284,6 +282,44 @@ test_create_interrupted_before_the_mark_leaves_nothing_behind() {
     [ ! -e "$DISK" ] || fail "the disk is left"
     [ ! -e "$HOSTKEY" ] || fail "the host key is left"
     [ ! -s "$TMP/libvirt/$VM.meta" ] || fail "marked"
+}
+
+# Interrupted while virt-install runs: whether the VM is this run's is not known, so it
+# is not removed; create says how, and start-up uses it for status and destroy only
+test_create_interrupted_in_virt_install_removes_no_vm() {
+    agent_child
+    virt-install() {
+        echo "$DEVVM_VM_NAME" >> "$TMP/libvirt/vms"; echo virt-install >> "$TMP/libvirt/calls"
+        kill -TERM "$(cat "$TMP/create.pid")"; sleep 5
+    }
+    create_fails
+    assert_not_contains "$(cat "$TMP/libvirt/calls")" "virsh undefine"
+    assert_contains "$(cat "$TMP/out")" "$PROG -n $VM destroy"
+}
+
+# Another run defined a VM of this name after this run's checks (not a devvm create,
+# which waits for the lock): this run's virt-install fails, and the clean-up leaves that
+# VM and its disk alone
+test_create_removes_no_vm_that_its_virt_install_did_not_make() {
+    agent_child
+    virt-install() { echo virt-install >> "$TMP/libvirt/calls"; echo "ERROR Guest name '$DEVVM_VM_NAME' is already in use." >&2; return 1; }
+    qemu-img() { plain_vm "$DEVVM_VM_NAME"; echo other > "$DISK"; }
+    create_fails
+    assert_not_contains "$(cat "$TMP/libvirt/calls")" "virsh destroy"
+    assert_not_contains "$(cat "$TMP/libvirt/calls")" "virsh undefine"
+    assert_contains "$(cat "$TMP/libvirt/vms")" $VM
+    assert_eq "$(cat "$DISK")" other "the other VM's disk"
+}
+
+test_a_second_create_of_the_same_name_is_refused() {
+    agent_child
+    exec {lock_fd}> "$DEVVM_POOL_DIR/$VM.create.lock"
+    flock "$lock_fd"
+    create_fails
+    exec {lock_fd}>&-
+    assert_contains "$(cat "$TMP/out")" "Another create of $VM is running"
+    assert_not_contains "$(cat "$TMP/libvirt/calls")" virt-install
+    assert_not_contains "$(cat "$TMP/libvirt/calls")" "virsh undefine"
 }
 
 test_an_ordinary_vm_from_a_remote_gets_no_mark() {

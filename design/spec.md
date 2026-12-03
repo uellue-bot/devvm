@@ -225,8 +225,12 @@ decision its source; the principal's answers 74 and 76 there]
   shared workspace), `--live --config`, right after `virt-install` and before `wait` and
   the snapshot `clean`, and reads it back. From the host key until then, the `EXIT` trap
   (also run on INT, TERM, HUP) removes the VM, its disk, its host key and `known_hosts`,
-  and says whether no VM was left behind. A `SIGKILL` in that window cannot be caught,
-  and the trap may fail to remove the VM. The intent is written first: the stored
+  and says whether no VM was left behind. It removes a VM only once this run's
+  `virt-install` has returned with success; stopped while `virt-install` runs, it leaves
+  a VM of that name alone and names `destroy`. A lock per VM name (`flock` on
+  `<pool>/<vm>.create.lock`), taken before `create` checks that the VM does not exist and
+  held until `create` ends, stops a second `create` of the same name. A `SIGKILL` in that
+  window cannot be caught, and the trap may fail to remove the VM. The intent is written first: the stored
   definition's `agent=1` is in place before `virt-install` starts. At start-up, a VM
   whose stored definition says `agent=1` but which has no mark allows only `status`
   (which says so) and `destroy` (which removes it with its host key); every other

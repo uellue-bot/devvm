@@ -1770,15 +1770,42 @@ write_mark() {
     fi
 }
 
-# The EXIT trap of create: an agent machine without its mark is removed whole (VM, disk,
-# host key); otherwise the disk of a VM that virt-install did not define
+# The EXIT trap of create: an agent machine that this run's virt-install made, without
+# its mark, is removed whole (VM, disk, host key). A VM that this run did not make, or of
+# which it cannot tell (stopped while virt-install ran), is never removed: start-up uses
+# a VM whose stored definition says agent=1 and that has no mark for status and destroy
+# only. Otherwise the disk of a VM that virt-install did not define.
 create_cleanup() {
     if [ -n "$MARK_PENDING" ]; then
         MARK_PENDING=
-        remove_unmarked_vm
-    elif [ "${NEW_DISK:-}" = "$DISK" ] && ! virsh dominfo "$DEVVM_VM_NAME" &> /dev/null; then
+        if [ -n "$CREATE_DEFINED" ]; then
+            remove_unmarked_vm
+            return
+        fi
+        if virsh dominfo "$DEVVM_VM_NAME" &> /dev/null; then
+            echo "create of $DEVVM_VM_NAME stopped before virt-install returned, and a VM $DEVVM_VM_NAME exists without the" >&2
+            echo "mark of an agent machine. devvm did not remove it, as it cannot tell whether this run made it, and uses" >&2
+            echo "it for status and destroy only. To remove it: $PROG -n $DEVVM_VM_NAME destroy" >&2
+            return
+        fi
+        # The host key is this run's: it removed an earlier one, under the lock
+        as_user rm -f -- "${HOSTKEY:?}" "$HOSTKEY.pub" "${KNOWN_HOSTS:?}"
+    fi
+    if [ "${NEW_DISK:-}" = "$DISK" ] && ! virsh dominfo "$DEVVM_VM_NAME" &> /dev/null; then
         rm -f -- "${DISK:?}"
     fi
+}
+
+# One create per VM name at a time, until create ends: a second waits for nothing and
+# stops, so that its clean-up cannot meet the other run's VM
+create_lock() {
+    local f=$DEVVM_POOL_DIR/$DEVVM_VM_NAME.create.lock
+    [ ! -L "$f" ] || { echo "$f is a link; devvm locks only a file of its own there. Remove the link." >&2; exit 1; }
+    as_user mkdir -p "$DEVVM_POOL_DIR"
+    as_user touch "$f"
+    exec {CREATE_LOCK_FD}< "$f"
+    flock -n "$CREATE_LOCK_FD" ||
+        { echo "Another create of $DEVVM_VM_NAME is running; nothing was made." >&2; exit 1; }
 }
 remove_unmarked_vm() {
     local names
@@ -1789,8 +1816,8 @@ remove_unmarked_vm() {
     if names=$(virsh list --all --name 2> /dev/null) && ! grep -qxF -- "$DEVVM_VM_NAME" <<< "$names"; then
         echo "Removed $DEVVM_VM_NAME, its disk and its host key: no VM was left behind." >&2
     else
-        echo "$DEVVM_VM_NAME has no mark of an agent machine, and devvm could not remove it. Do not use it;" >&2
-        echo "remove it with: virsh undefine $DEVVM_VM_NAME --managed-save --snapshots-metadata --remove-all-storage" >&2
+        echo "$DEVVM_VM_NAME has no mark of an agent machine, and devvm could not remove it. devvm uses it for" >&2
+        echo "status and destroy only; to remove it: $PROG -n $DEVVM_VM_NAME destroy" >&2
     fi
 }
 
@@ -1805,6 +1832,8 @@ create_kind() {   # SO_FAR OPTION
 
 # Set by cmd_create for an agent machine; not from the environment
 CREATE_AGENT=''
+# Set by cmd_create once its own virt-install has returned with success
+CREATE_DEFINED=''
 # While set, create has made parts of an agent machine that has no mark yet
 MARK_PENDING=''
 
@@ -1844,6 +1873,7 @@ cmd_create() {
         exit 1
     fi
     [ -z "$CREATE_AGENT" ] || DEVVM_SHARE_WORKSPACE=0
+    create_lock
     if virsh dominfo "$DEVVM_VM_NAME" &>/dev/null; then
         echo "VM $DEVVM_VM_NAME already exists" >&2
         exit 1
@@ -1926,6 +1956,7 @@ cmd_create() {
         --video virtio 2>&1 |  # without any display device the Debian kernel resets right after GRUB
         # virt-install's hint to finish an installation at the console does not apply
         { grep -v -e '^Domain is still running' -e '^You can reconnect to the console' || true; }
+    CREATE_DEFINED=1   # this run's virt-install made the VM
     NEW_DISK=   # the VM exists now, and destroy removes its disk
     if [ -n "$CREATE_AGENT" ]; then
         write_mark
