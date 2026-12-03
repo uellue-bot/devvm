@@ -76,7 +76,10 @@ Main settings: `VM_PREFIX` (default `<main repository name>-`), `VM_NAME`, `VCPU
    images that no disk and no setting uses.
 4. Generate the VM's ed25519 host key in the pool, unless it exists (kept across
    re-creates), and write `known_hosts` from it.
-5. Disk: a qcow2 overlay on the base image.
+5. Disk: a qcow2 overlay on the base image. If `create` fails before `virt-install` has
+   defined the VM, the disk is removed again (in the one `EXIT` trap, which also removes
+   the cloud-init folder), so that a second `create` does not meet "run destroy first".
+   [uellue-bot/devvm#10, trial of 2026-12-01]
 6. `virt-install --import` with `--cpu host-passthrough`, virtio disk and network on
    libvirt's NAT network, `--cloud-init` with the rendered user-data, `--graphics none`
    but `--video virtio` (without a display device the Debian kernel resets after GRUB),

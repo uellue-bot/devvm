@@ -900,9 +900,11 @@ cmd_create() {
     local ci_dir
     ci_dir=$(mktemp -d)
     # Expanded now: ci_dir is local and gone when the EXIT trap runs. The directory
-    # holds the VM's private host key, so it must not be left behind.
+    # holds the VM's private host key, so it must not be left behind. The disk goes too,
+    # while NEW_DISK is set (from its making until virt-install has defined the VM): a
+    # disk without a VM would make the next create say "run destroy first".
     # shellcheck disable=SC2064
-    trap "rm -rf -- '$ci_dir'" EXIT
+    trap "rm -rf -- '$ci_dir'; [ -z \"\${NEW_DISK:-}\" ] || rm -f -- \"\${NEW_DISK:?}\"" EXIT
     # Host key: kept across re-creates, so a VM of this name keeps its identity
     if [ ! -f "$HOSTKEY" ]; then
         as_user ssh-keygen -q -t ed25519 -N '' -C "$DEVVM_VM_NAME host key" -f "$HOSTKEY"
@@ -911,6 +913,7 @@ cmd_create() {
     render "$HERE/cloud-init/meta-data.tmpl" > "$ci_dir/meta-data"
     write_known_hosts
 
+    NEW_DISK=$DISK
     as_user qemu-img create -q -f qcow2 -F qcow2 -b "$BASE_DIR/$IMAGE_FILE" "$DISK" "${DEVVM_DISK_GB}G"
     virt-install --name "$DEVVM_VM_NAME" --vcpus "$DEVVM_VCPUS" --memory "$DEVVM_RAM_MB" \
         --cpu host-passthrough --osinfo "$DEVVM_OS_VARIANT" \
@@ -922,6 +925,7 @@ cmd_create() {
         --video virtio 2>&1 |  # without any display device the Debian kernel resets right after GRUB
         # virt-install's hint to finish an installation at the console does not apply
         { grep -v -e '^Domain is still running' -e '^You can reconnect to the console' || true; }
+    NEW_DISK=   # the VM exists now, and destroy removes its disk
     if [ "$DEVVM_SHARE_WORKSPACE" = 1 ]; then
         virsh metadata "$DEVVM_VM_NAME" --uri "$META_URI" --key devvm --live --config \
             --set "<workspace host=\"$REPO_ROOT\" guest=\"$GUEST_WS\"/>" > /dev/null
