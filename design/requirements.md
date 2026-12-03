@@ -80,6 +80,12 @@ free to do all of that, while its mistakes must not hit the host [README].
   for a site is to set an upper limit for storage, CPU and RAM to not exhaust the host's
   resources. Defaults per site don't really make sense." Rejected: site settings over
   the project's (the earlier order), and clamping silently to the limits. [00393ca, S]
+  `devvm setup` settles the site's defaults with the user, also whether VMs are agent
+  machines by default and the agent account's login; run again, it offers the values
+  there, keeps every line it does not ask about and says which lines it changed.
+  [the principal, 2026-12-02: "`devvm setup` would be a good place to settle the
+  defaults with the user, no?"; Werkstatt's change d7-devvm-agent-machine, decisions 10
+  to 13]
 - **F11 Development setup**: `setup-dev` copies the host's git identity, installs Claude
   Code, and optionally passes a Claude Code token so that new VMs need no login. It also
   installs the kaizen plugin, the owner's "personal collection" of skills, by default,

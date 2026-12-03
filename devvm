@@ -100,21 +100,67 @@ no_args() {
     [ $# -eq 0 ] || { echo "$cmd takes no arguments, got: $* (see: $PROG)" >&2; exit 1; }
 }
 
+# A value of the existing site.env, for setup to offer: the file sourced in a subshell
+# without the variable
+setup_old() {   # NAME
+    [ -f "$SITE_ENV" ] || return 0
+    # shellcheck source=/dev/null
+    (while [ -n "${!1+x}" ]; do unset "$1" 2> /dev/null || break; done
+     source "$SITE_ENV" > /dev/null 2>&1 || true; echo "${!1:-}")
+}
+
+# One question of setup: the prompt also without a terminal (read -p shows it only at
+# one), so that a run with the answers on standard input shows what was offered. No
+# answer at all (end of input) is an empty one.
+setup_ask() {   # PROMPT: the answer on stdout
+    local a=''
+    printf '%s' "$1" >&2
+    IFS= read -r a || true
+    [ -t 0 ] || echo >&2
+    printf '%s' "$a"
+}
+
+# Asks, writes nothing until all is answered, then writes site.env once. An existing
+# site.env is not replaced: its values are offered, the lines setup does not ask about
+# are kept, and setup says which lines changed (Werkstatt's change
+# d7-devvm-agent-machine, decisions 10, 11, 11a, 12, 13). Without a terminal the answers
+# come from standard input; an empty answer, or none, takes the offered value.
 cmd_setup() {
-    local pool pubkey default_key f
-    if [ -f "$SITE_ENV" ]; then
-        confirm "$SITE_ENV exists, overwrite?" "remove it first"
-    fi
+    local pool pubkey default_key f old_pool old_key old_agent old_account agent account answer prompt
+    old_pool=$(setup_old DEVVM_POOL_DIR) old_key=$(setup_old DEVVM_SSH_PUBKEY_FILE)
+    old_agent=$(setup_old DEVVM_AGENT_DEFAULT) old_account=$(setup_old DEVVM_AGENT_ACCOUNT)
+    [ "$old_agent" = 1 ] || old_agent=0
     echo "Directory for base images, VM disks and SSH host keys of all projects. Needs"
     echo "~100 GB per VM and must be traversable (x) by the libvirt-qemu user."
-    read -rp "DEVVM_POOL_DIR [/var/lib/libvirt/images/devvm]: " pool
-    pool=${pool:-/var/lib/libvirt/images/devvm}
-    default_key=
+    pool=$(setup_ask "DEVVM_POOL_DIR [${old_pool:-/var/lib/libvirt/images/devvm}]: ")
+    pool=${pool:-${old_pool:-/var/lib/libvirt/images/devvm}}
+    default_key=$old_key
     for f in "$USER_HOME"/.ssh/id_*.pub; do
-        [ -e "$f" ] && { default_key=$f; break; }
+        [ -z "$default_key" ] && [ -e "$f" ] && { default_key=$f; break; }
     done
-    read -rp "Public key that may log in to the VMs [${default_key:-none found}]: " pubkey
+    pubkey=$(setup_ask "Public key that may log in to the VMs [${default_key:-none found}]: ")
     pubkey=${pubkey:-$default_key}
+    echo "An agent machine shares nothing with this workstation and gets none of your keys,"
+    echo "identity or shared Claude token (README, \"Agent machines\")."
+    if [ "$old_agent" = 1 ]; then prompt="[Y/n]"; else prompt="[y/N]"; fi
+    answer=$(setup_ask "Make VMs agent machines by default? $prompt ")
+    case $answer in
+        y|Y|yes) agent=1 ;;
+        n|N|no) agent=0 ;;
+        "") agent=$old_agent ;;
+        *) echo "Answer y or n, not: $answer; nothing was written" >&2; exit 1 ;;
+    esac
+    account=$old_account
+    if [ "$agent" = 1 ]; then
+        echo "The login of the account that agent machines work as, e.g. a bot's GitHub account;"
+        echo "create --from then says when a remote belongs to it. Empty: none."
+        answer=$(setup_ask "Login of the agent account [${old_account:-none}]: ")
+        account=${answer:-$old_account}
+        if [ -n "$account" ] && [[ ! $account =~ ^[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?$ ]]; then
+            echo "A login is letters, digits and inner hyphens, not: $account; nothing was written" >&2
+            exit 1
+        fi
+    fi
     as_user test -r "$pubkey" || { echo "Cannot read $pubkey" >&2; exit 1; }
     case "$pool$pubkey" in *[[:space:]]*) echo "Paths must not contain whitespace" >&2; exit 1 ;; esac
     if ! as_user mkdir -p "$pool" 2>/dev/null; then
@@ -139,36 +185,108 @@ cmd_setup() {
         fi
     done
     as_user mkdir -p "$(dirname "$SITE_ENV")"
-    as_user tee "$SITE_ENV" > /dev/null <<EOF
-# Site-specific settings for devvm, written by \`devvm setup\` on $(date -I).
-# They apply to all projects. Generic defaults are in defaults.env next to devvm; this
-# file overrides them, a project's .devvm/config.env overrides this file, and any
-# variable can be overridden per command in the environment, e.g.
-# DEVVM_RAM_MB=32768 devvm create
-
-# Directory for base images, VM disks and SSH host keys (~100 GB per VM, must be
-# traversable by the libvirt-qemu user)
-DEVVM_POOL_DIR=$pool
-
-# Public key that is authorized to log in to the VMs
-DEVVM_SSH_PUBKEY_FILE=$pubkey
-
-# Upper limits per VM, to keep the host from running out of resources; \`create\`
-# refuses a larger VM, and a project's config.env cannot raise them. Empty: no limit.
-#DEVVM_MAX_VCPUS=8
-#DEVVM_MAX_RAM_MB=32768
-#DEVVM_MAX_DISK_GB=200
-
-# \`devvm ssh -A\` (agent forwarding into a VM) is refused unless this is 1. While such a
-# session is open, every process in the VM can use your keys. Only this file counts.
-#DEVVM_SSH_FORWARD_AGENT=1
-EOF
-    echo "Wrote $SITE_ENV"
+    if [ -f "$SITE_ENV" ]; then
+        setup_update "$pool" "$pubkey" "$agent" "$account" "$old_pool" "$old_key" "$old_agent" "$old_account"
+    else
+        setup_write "$pool" "$pubkey" "$agent" "$account"
+        echo "Wrote $SITE_ENV"
+    fi
     if in_libvirt_group; then
         echo "$USER_NAME is in the libvirt group, no sudo needed"
     else
         libvirt_group_hint
     fi
+}
+
+# The comment lines above the lines that setup writes
+setup_comment() {   # NAME
+    case $1 in
+        DEVVM_POOL_DIR) printf '%s\n' "# Directory for base images, VM disks and SSH host keys (~100 GB per VM, must be" \
+            "# traversable by the libvirt-qemu user)" ;;
+        DEVVM_SSH_PUBKEY_FILE) echo "# Public key that is authorized to log in to the VMs" ;;
+        DEVVM_AGENT_DEFAULT) printf '%s\n' "# 1: \`devvm -n VM create --from REMOTE\` makes an agent machine, which shares nothing" \
+            "# with this workstation (README, \"Agent machines\"); \`create --no-agent\` makes an ordinary" \
+            "# VM. 0: ordinary VMs, unless \`create --agent\`. Only this file counts for this line." ;;
+        DEVVM_AGENT_ACCOUNT) printf '%s\n' "# The login of the account that agent machines work as: create --from says when a" \
+            "# remote belongs to it, and refuses none. Only this file counts for this line." ;;
+    esac
+}
+
+# An existing site.env: each asked line whose value changed is replaced where it stands,
+# or added at the end with its comment; every other line stays. Written once, through a
+# file beside it, and only if something changed.
+setup_update() {   # POOL KEY AGENT ACCOUNT, then their old values
+    local names=(DEVVM_POOL_DIR DEVVM_SSH_PUBKEY_FILE DEVVM_AGENT_DEFAULT DEVVM_AGENT_ACCOUNT)
+    local new=("$1" "$2" "$3" "$4") old=("$5" "$6" "$7" "$8") changed=() i tmp line found last
+    tmp=$(as_user mktemp "$SITE_ENV.XXXXXX")
+    as_user cp -- "$SITE_ENV" "$tmp"
+    for i in 0 1 2 3; do
+        [ "${new[i]}" != "${old[i]}" ] || continue
+        changed+=("${names[i]}")
+        found=''
+        while IFS= read -r line || [ -n "$line" ]; do
+            if [[ $line =~ ^[[:space:]]*(export[[:space:]]+)?${names[i]}= ]]; then
+                printf '%s\n' "${names[i]}=${new[i]}"
+                found=1
+            else
+                printf '%s\n' "$line"
+            fi
+        done < "$tmp" > "$tmp.edit"
+        if [ -z "$found" ]; then
+            last=$(tail -c 1 "$tmp")
+            { [ -z "$last" ] || echo; echo; setup_comment "${names[i]}"
+              echo "${names[i]}=${new[i]}"; } >> "$tmp"
+        else
+            cat "$tmp.edit" > "$tmp"
+        fi
+        rm -f -- "$tmp.edit"
+    done
+    if [ ${#changed[@]} -eq 0 ]; then
+        rm -f -- "$tmp"
+        echo "Nothing changed in $SITE_ENV"
+        return
+    fi
+    as_user mv -f -- "$tmp" "$SITE_ENV"
+    echo "Changed in $SITE_ENV: ${changed[*]}"
+}
+
+setup_write() {   # POOL KEY AGENT ACCOUNT
+    {
+        cat <<EOF
+# Site-specific settings for devvm, written by \`devvm setup\` on $(date -I).
+# They apply to all projects. Generic defaults are in defaults.env next to devvm; this
+# file overrides them, a project's .devvm/config.env overrides this file, and any
+# variable can be overridden per command in the environment, e.g.
+# DEVVM_RAM_MB=32768 devvm create
+# The lines that say "Only this file counts" are the exception.
+
+EOF
+        setup_comment DEVVM_POOL_DIR
+        echo "DEVVM_POOL_DIR=$1"
+        echo
+        setup_comment DEVVM_SSH_PUBKEY_FILE
+        echo "DEVVM_SSH_PUBKEY_FILE=$2"
+        cat <<'EOF'
+
+# Upper limits per VM, to keep the host from running out of resources; `create`
+# refuses a larger VM, and a project's config.env cannot raise them. Empty: no limit.
+#DEVVM_MAX_VCPUS=8
+#DEVVM_MAX_RAM_MB=32768
+#DEVVM_MAX_DISK_GB=200
+
+# `devvm ssh -A` (agent forwarding into a VM) is refused unless this is 1. While such a
+# session is open, every process in the VM can use your keys. Only this file counts.
+#DEVVM_SSH_FORWARD_AGENT=1
+
+EOF
+        setup_comment DEVVM_AGENT_DEFAULT
+        echo "DEVVM_AGENT_DEFAULT=$3"
+        if [ -n "$4" ]; then
+            echo
+            setup_comment DEVVM_AGENT_ACCOUNT
+            echo "DEVVM_AGENT_ACCOUNT=$4"
+        fi
+    } | as_user tee "$SITE_ENV" > /dev/null
 }
 
 # The project: the git repository of the current directory, if any

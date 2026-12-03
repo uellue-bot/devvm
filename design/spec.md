@@ -33,6 +33,25 @@ written by `devvm setup`) < `<project>/.devvm/config.env` < environment. The sit
 `DEVVM_MAX_VCPUS/RAM_MB/DISK_GB` are restored after the project file is read, so a
 project cannot raise them; `create` refuses a larger VM. [00393ca]
 
+`devvm setup` asks, in this order: the pool directory, the public key, whether VMs are
+agent machines by default (`[y/N]`, written as `DEVVM_AGENT_DEFAULT=1` or `0` under a
+comment that names `--no-agent`), and only after a yes the agent account's login
+(`DEVVM_AGENT_ACCOUNT`; letters, digits, inner hyphens; empty: no line). It asks
+nothing about `DEVVM_SSH_FORWARD_AGENT` (forwarding is discouraged, and a question
+would offer it). Prompts are printed also without a terminal, and an empty answer or
+the end of the input takes the offered value. With no `site.env` it writes the file
+whole. With one, it offers the file's values (read by sourcing it in a subshell), asks
+no "overwrite?", and writes once at the end, through a file beside it, only the asked
+lines whose value changed: replaced where they stand, or added at the end with their
+comment; every other line, comments and order stay; a value that equals the file's,
+also a missing `DEVVM_AGENT_DEFAULT` answered no, changes nothing. It says which lines
+changed, or that nothing did, in which case the file is not written. Against dropping
+the question: it was the one place that told a person they were about to change a
+working configuration. [the principal, 2026-12-02: "`devvm setup` would be a good place
+to settle the defaults with the user, no?"; Werkstatt's change d7-devvm-agent-machine,
+decisions 10 to 13, of which 11, 11a and 12 are the directing session's and 11a is not
+yet read by the principal]
+
 Implementation: the exported environment is saved (`export -p`), the files are sourced,
 then the saved environment is re-applied.
 
@@ -536,7 +555,7 @@ From the hallway test [HT, 00393ca]: commands without arguments refuse any;
 `-h/--help/help` print the usage on stdout with exit 0; an unknown command prints the
 usage, then the error, exit 1; one message for a missing VM (`require_vm`); `stop` and
 `start` wait (until off, until SSH answers); `status` is a short summary, `-v` adds
-`virsh dominfo`; confirmations (`destroy`, `reset` and `test` with unpushed work, `setup` overwrite) fail without a terminal
+`virsh dominfo`; confirmations (`destroy`, `reset` and `test` with unpushed work) fail without a terminal
 and say how to skip them (`-y`). [a15003f]
 
 From the hallway test of 2026-11-07 (a first user following only the output): a

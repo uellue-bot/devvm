@@ -55,7 +55,12 @@ environment. They are read in this order, later ones win:
    `DEVVM_POOL_DIR` for images and disks, `DEVVM_SSH_PUBKEY_FILE`, the key that may
    log in (devvm uses the private key beside it, the same path without `.pub`; if that
    is missing, the key must be in `~/.ssh` or in ssh-agent), and the site's limits
-   (below). Create it once: `devvm setup`
+   (below). Create it once: `devvm setup`, which also asks whether VMs are agent
+   machines by default (`DEVVM_AGENT_DEFAULT`) and, if so, the login of the account they
+   work as (`DEVVM_AGENT_ACCOUNT`; see "Agent machines"). Run it again to change these
+   answers: it offers the values in the file, keeps every other line as it is, writes
+   once at the end and says which lines changed, or that nothing did. With the answers
+   on standard input (no terminal), an empty line or none takes the offered value.
 3. `.devvm/config.env` of the project, if present
 4. the environment, per command: `DEVVM_RAM_MB=32768 devvm create`. Under `sudo`, pass
    them after `sudo`: `sudo DEVVM_RAM_MB=32768 devvm create`.
