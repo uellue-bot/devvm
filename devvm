@@ -1221,6 +1221,7 @@ create_from_remote() {
     # one failed on it
     defs_lock
     [ -f "$DEFS_GIT/HEAD" ] || as_user git init -q --bare "$DEFS_GIT"
+    local given_rev=$rev
     [ -n "$rev" ] || rev=$(default_branch "$from")
     # A ref of this run: the bare repository is shared by creates that run at the same time
     FROM_TMP_REF=refs/devvm/fetch/$$-$RANDOM
@@ -1245,7 +1246,12 @@ create_from_remote() {
     echo "Definition: .devvm/ of the remote, runs as shell code on this workstation"
     echo "Remote:     $from"
     remote_owner "$from"
-    echo "Commit:     $commit"
+    # Where the commit came from: --branch names the work branch, not this one
+    if [ -n "$given_rev" ]; then
+        echo "Commit:     $commit ($given_rev, given with --commit)"
+    else
+        echo "Commit:     $commit (the head of ${rev#refs/heads/}, the remote's default branch${branch:+; --branch names the work branch only})"
+    fi
     local key answer old how=''
     key=$(remote_key "$from")
     if [ -z "$tree" ]; then

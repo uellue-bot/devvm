@@ -387,6 +387,12 @@ test_commit_option_and_default_branch() {
     cmd_create --trust-unread-definition --commit other --from "$TMP/r.git" --work $WORK < /dev/null > "$TMP/out" 2>&1 ||
         fail "$(cat "$TMP/out")"
     grep -q "^commit=$first$" "$(definition)/source" || fail "not the commit of branch other"
+    # First user: the output says where the commit came from; --branch does not choose it
+    assert_contains "$(cat "$TMP/out")" "Commit:     $first (other, given with --commit)"
+    rm -rf "$(definition)"
+    cmd_create --trust-unread-definition --branch topic --from "$TMP/r.git" --work $WORK < /dev/null > "$TMP/out" 2>&1 ||
+        fail "$(cat "$TMP/out")"
+    assert_contains "$(cat "$TMP/out")" "(the head of main, the remote's default branch; --branch names the work branch only)"
     rm -rf "$(definition)"
     git -C "$TMP/r.git" symbolic-ref HEAD refs/heads/other
     cmd_create --trust-unread-definition --from "$TMP/r.git" --work $WORK < /dev/null > "$TMP/out" 2>&1 || fail "$(cat "$TMP/out")"
