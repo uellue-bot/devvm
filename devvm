@@ -1912,13 +1912,21 @@ cp_out() {   # PATH (in the VM) DEST
         echo "If you mean the folder it leads to, type that folder: $(vm_text "$(readlink -f -- "$base" || true)")" >&2
         exit 1
     fi
-    if [ -d "$dest" ]; then where=$dest; else where=$(dirname -- "$base"); fi
+    # The folder the copy writes into, as shown in messages: without a trailing /
+    if [ -d "$dest" ]; then where=$base; else where=$(dirname -- "$base"); fi
     [ -d "$where" ] || { echo "$PROG cp: the folder $where does not exist; cp does not create it" >&2; exit 1; }
+    if ! as_user test -w "$where"; then
+        echo "$PROG cp: cannot write into the folder $where; nothing was copied." >&2
+        exit 1
+    fi
 
     # Unpacked by the invoking user, never root under sudo, into a new empty folder [d5,
     # decision 3]. Owner and mode are not taken from the stream, so that a setuid or setgid
     # bit is not kept, also where devvm runs as root itself (review of 2026-12-03)
-    CP_STAGE=$(as_user mktemp -d -- "$where/.devvm-cp.XXXXXX")
+    CP_STAGE=$(as_user mktemp -d -- "${where%/}/.devvm-cp.XXXXXX") || {
+        echo "$PROG cp: cannot make a new folder in $where; nothing was copied." >&2
+        exit 1
+    }
     entry=$name
     if [ "$contents" = 1 ]; then entry=c; as_user mkdir "$CP_STAGE/c"; fi
     if vm_ssh "bash -c $(printf %q "$CP_OUT_SCRIPT") devvm-cp $(printf '%q ' "$src" "$contents")" 2> "$CP_TMP/vm" |
@@ -2101,6 +2109,9 @@ cmd_cp() {
     (
         trap cp_cleanup EXIT
         trap 'exit 1' INT TERM QUIT HUP
+        # The messages of tar, find and cp in plain ASCII: in a UTF-8 locale they quote
+        # with characters that vm_text shows as ???
+        export LC_ALL=C
         CP_TMP=$(mktemp -d)
         if [ -n "$from_vm" ]; then
             cp_out "${1#*:}" "$2"

@@ -303,6 +303,16 @@ test_out_a_missing_parent() {
     [ -z "$(ls -A)" ] || fail "created: $(ls -A)"
 }
 
+test_out_into_a_folder_that_cannot_be_written() {
+    . "$DEVVM"; stub_vm
+    echo a > "$TMP/vm/a.txt"; mkdir ro; chmod 555 ro
+    assert_fails cmd_cp :a.txt ./ro/
+    assert_contains "$(cat "$TMP/out")" "cp: cannot write into the folder ./ro; nothing was copied"
+    assert_not_contains "$(cat "$TMP/out")" mktemp
+    assert_not_contains "$(cat "$TMP/out")" //
+    chmod 755 ro
+}
+
 test_out_a_missing_source() {
     . "$DEVVM"; stub_vm
     assert_fails cmd_cp :nothing-here ./x
@@ -598,6 +608,7 @@ test_out_a_folder_that_cannot_be_searched() {
     assert_fails cmd_cp :out ./x
     assert_contains "$(cat "$TMP/out")" "out/a"
     assert_contains "$(cat "$TMP/out")" "nothing was written"
+    assert_not_contains "$(cat "$TMP/out")" "???"   # find's quotes in a UTF-8 locale
     [ ! -e x ] || fail "./x exists"
     # The same folder empty: find has nothing to fail on
     tar -C "$TMP/vm" -cf "$TMP/answer.tar" --no-recursion out out/z
