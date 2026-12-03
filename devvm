@@ -484,12 +484,12 @@ cmd_ssh() {
     fi
 }
 
-vm_ssh() {
+vm_ssh() {   # SSH_PREFIX, if set, runs in front of ssh, e.g. "timeout 30"
     local ip
     ip=$(require_ip)
     [ -f "$KNOWN_HOSTS" ] || write_known_hosts
     # shellcheck disable=SC2086
-    as_user ssh $SSH_OPTS "$DEVVM_VM_USER@$ip" "$@"
+    as_user ${SSH_PREFIX:-} ssh $SSH_OPTS "$DEVVM_VM_USER@$ip" "$@"
 }
 
 # Run a local script in the VM with arguments. The script travels as an argument of
@@ -1133,14 +1133,22 @@ for g in "$HOME"/*/.git; do
         done <<< "$refs"
     fi
 done
+echo END
 EOS
 )
+UNPUSHED_TIMEOUT=30     # seconds the VM has to answer
+UNPUSHED_MAX_BYTES=65536
 
 # Text from the VM reaches the terminal: printable ASCII only, every other byte shown as
 # "?" (what the VM says is data; this also keeps C1 controls and bidirectional overrides,
 # which UTF-8 writes with bytes above 127, away from the terminal)
 vm_text() {
-    printf '%s' "$1" | LC_ALL=C tr -c '\040-\176' '?'
+    printf '%s' "$1" | LC_ALL=C tr -c '\040-\176' '?' | tr -s ' '
+}
+
+# A line to print: at most 200 characters
+fit() {
+    printf '%s' "${1:0:200}"
 }
 
 # Print what a revert of the VM would delete, one finding per line, at most 20, and one
@@ -1151,8 +1159,11 @@ unpushed_report() {
         echo "Cannot look into $DEVVM_VM_NAME: it is ${state:-gone}, so unpushed work cannot be listed."
         return 0
     fi
-    if ! out=$(vm_ssh -o ConnectTimeout=10 "bash -c $(printf %q "$UNPUSHED_SCRIPT")" 2> /dev/null); then
-        echo "Cannot look into $DEVVM_VM_NAME: no SSH connection, so unpushed work cannot be listed."
+    # Bounded in time and size; an answer that does not end with END is no answer
+    out=$(SSH_PREFIX="timeout $UNPUSHED_TIMEOUT" vm_ssh -o ConnectTimeout=10 "bash -c $(printf %q "$UNPUSHED_SCRIPT")" 2> /dev/null |
+        head -c "$UNPUSHED_MAX_BYTES") || true
+    if [ "${out##*$'\n'}" != END ]; then
+        echo "Cannot look into $DEVVM_VM_NAME: no complete answer from it (no SSH connection, too slow or too long), so unpushed work cannot be listed."
         return 0
     fi
     while IFS=$'\t' read -r kind path a b; do
@@ -1173,13 +1184,14 @@ unpushed_report() {
                elif ! as_user git -C "$REPO_ROOT" cat-file -e "$a^{commit}" 2> /dev/null; then
                    lines+=("$path: $b: not fetched to the host")
                fi ;;
+            END) ;;
             E) lines+=("$path: ${a:+$(vm_text "$a"): }could not be read") ;;
             *) lines+=("a line of the VM's answer could not be read") ;;
         esac
     done <<< "$out"
     [ ${#lines[@]} -gt 0 ] || return 0
     echo "Unpushed work in $DEVVM_VM_NAME:"
-    printf '  %s\n' "${lines[@]:0:20}"
+    for kind in "${lines[@]:0:20}"; do printf '  %s\n' "$(fit "$kind")"; done
     [ ${#lines[@]} -le 20 ] || echo "  ... $((${#lines[@]} - 20)) more lines not shown"
     echo "Everything else that changed in the VM since the snapshot is lost as well."
 }

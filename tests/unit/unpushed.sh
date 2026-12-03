@@ -101,7 +101,7 @@ test_a_branch_head_that_is_no_commit_id() {
     printf '#!/bin/sh\necho "$*" >> "%s/git.log"\nexec /usr/bin/git "$@"\n' "$TMP" > "$TMP/bin/git"
     chmod +x "$TMP/bin/git"
     PATH=$TMP/bin:$PATH
-    vm_ssh() { printf 'H\t/home/x/r\t--upload-pack=evil\tmain\n'; }
+    vm_ssh() { printf 'H\t/home/x/r\t--upload-pack=evil\tmain\nEND\n'; }
     assert_fails cmd_reset
     assert_contains "$(cat "$TMP/out")" "/home/x/r: main: could not be read"
     ! grep -q -e '--upload-pack=evil' "$TMP/git.log" 2> /dev/null || fail "the string reached git"
@@ -170,7 +170,7 @@ test_a_broken_repository() {
 
 test_what_the_vm_says_is_data() {
     . "$DEVVM"; stub_vm
-    vm_ssh() { printf 'W\t/home/x/\033[2Jr\t2\n'; }
+    vm_ssh() { printf 'W\t/home/x/\033[2Jr\t2\nEND\n'; }
     assert_fails cmd_reset
     case $(cat "$TMP/out") in *$'\033'*) fail "escape character reached the terminal" ;; esac
     assert_contains "$(cat "$TMP/out")" "2 changed files"
@@ -180,7 +180,7 @@ test_c1_controls_and_bidi_overrides_do_not_reach_the_terminal() {
     . "$DEVVM"; stub_vm
     local bad
     for bad in $'\xc2\x9b2J' $'\xe2\x80\xae'; do
-        vm_ssh() { printf 'W\t/home/x/r%s\t2\nB\t/home/x/q\t1\tb%s\n' "$bad" "$bad"; }
+        vm_ssh() { printf 'W\t/home/x/r%s\t2\nB\t/home/x/q\t1\tb%s\nEND\n' "$bad" "$bad"; }
         assert_fails cmd_reset
         case $(cat "$TMP/out") in *"$bad"*) fail "bytes of $bad reached the terminal" ;; esac
         assert_contains "$(cat "$TMP/out")" "2 changed files"
@@ -188,9 +188,55 @@ test_c1_controls_and_bidi_overrides_do_not_reach_the_terminal() {
     done
 }
 
+# What the VM sends is bounded in size, line length and time
+
+test_a_huge_answer_is_not_printed() {
+    . "$DEVVM"; stub_vm
+    vm_ssh() { printf 'W\t/home/x/'; head -c 3000000 /dev/zero | tr '\0' a; printf '\t2\nEND\n'; }
+    assert_fails cmd_reset
+    assert_contains "$(cat "$TMP/out")" "Cannot look into $DEVVM_VM_NAME"
+    [ "$(wc -c < "$TMP/out")" -lt 3000 ] || fail "$(wc -c < "$TMP/out") bytes printed"
+}
+
+test_endless_output_stops() {
+    . "$DEVVM"; stub_vm
+    vm_ssh() { yes "$(printf 'W\t/home/x/r\t1')"; }
+    assert_fails cmd_reset
+    assert_contains "$(cat "$TMP/out")" "Cannot look into $DEVVM_VM_NAME"
+}
+
+test_a_stalled_vm_is_cut_off() {
+    . "$DEVVM"; stub_vm
+    UNPUSHED_TIMEOUT=1
+    # as vm_ssh does: the prefix runs in front of ssh
+    vm_ssh() { ${SSH_PREFIX:-} bash -c 'printf "W\t/home/x/r\t1\n"; sleep 20'; }
+    local t=$SECONDS
+    assert_fails cmd_reset
+    [ $((SECONDS - t)) -lt 10 ] || fail "took $((SECONDS - t)) s"
+    assert_contains "$(cat "$TMP/out")" "Cannot look into $DEVVM_VM_NAME"
+    ! reverted || fail "reverted"
+}
+
+test_vm_ssh_runs_the_prefix_before_ssh() {
+    . "$DEVVM"
+    as_user() { echo "$*"; }
+    require_ip() { echo 192.0.2.1; }
+    KNOWN_HOSTS=$TMP/kh; touch "$KNOWN_HOSTS"
+    assert_contains "$(SSH_PREFIX='timeout 5' vm_ssh true)" "timeout 5 ssh "
+}
+
+test_a_long_line_is_cut_and_spaces_are_squeezed() {
+    . "$DEVVM"; stub_vm
+    long=$(head -c 500 /dev/zero | tr '\0' b)
+    vm_ssh() { printf 'W\t/home/x/%s\t2\nW\t/home/x/a%60sReverted\t1\nEND\n' "$long" ""; }
+    assert_fails cmd_reset
+    while IFS= read -r l; do [ ${#l} -le 205 ] || fail "line of ${#l} characters"; done < "$TMP/out"
+    assert_not_contains "$(cat "$TMP/out")" "   "
+}
+
 test_at_most_20_lines() {
     . "$DEVVM"; stub_vm
-    vm_ssh() { for i in $(seq 25); do printf 'W\t/home/x/r%s\t1\n' "$i"; done; }
+    vm_ssh() { for i in $(seq 25); do printf 'W\t/home/x/r%s\t1\n' "$i"; done; echo END; }
     assert_fails cmd_reset
     assert_contains "$(cat "$TMP/out")" "/home/x/r20: 1 changed file"
     assert_not_contains "$(cat "$TMP/out")" "/home/x/r21"
