@@ -162,6 +162,22 @@ test_next_steps_name_the_vm_given_in_the_environment() {
     assert_not_contains "$out" "$PROG setup-dev"
 }
 
+# Outside a git repository, a VM without a shared workspace has no checkout to push, and
+# no DEVVM_VM_REPO: create got to its end with "unbound variable" (set -u, as the script
+# runs). uellue-bot/devvm#10
+test_create_outside_a_repository_without_a_shared_workspace_ends_with_its_hints() {
+    mkdir "$TMP/plain"
+    cd "$TMP/plain"
+    . "$DEVVM" -n other
+    stub_create
+    cmd_wait() { :; }
+    vm_ssh() { :; }
+    cmd_snapshot() { :; }
+    out=$(set -u; cmd_create 2>&1) || fail "create failed: $out"
+    assert_contains "$out" "$PROG -n other ssh"
+    assert_not_contains "$out" "$PROG -n other push"
+}
+
 test_setup_dev_hint_names_the_vm_given_with_n() {
     . "$DEVVM" -n other
     vm_run() { :; }

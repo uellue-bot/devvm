@@ -1324,7 +1324,8 @@ next_steps() {
     fi
     echo "$DEVVM_VM_NAME is ready, with snapshot \"clean\" to return to. Next, depending on the use:"
     echo "  Interactive development:"
-    if [ "$DEVVM_SHARE_WORKSPACE" != 1 ] && [ -z "$DEF_DIR" ]; then
+    # Outside a repository there is no branch to push, and no DEVVM_VM_REPO
+    if [ "$DEVVM_SHARE_WORKSPACE" != 1 ] && [ -z "$DEF_DIR" ] && [ -n "$REPO_ROOT" ]; then
         echo "    $p push               the branch checked out here, to ~/$DEVVM_VM_REPO in the VM"
     fi
     echo "    $p setup-dev          git identity from the host, install Claude Code"
