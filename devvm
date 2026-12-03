@@ -1136,6 +1136,7 @@ done
 echo END
 EOS
 )
+reset_yes=''            # not from the environment
 UNPUSHED_TIMEOUT=30     # seconds the VM has to answer
 UNPUSHED_MAX_BYTES=65536
 
@@ -1197,7 +1198,7 @@ unpushed_report() {
 }
 
 cmd_reset() {
-    local yes='' list
+    local yes=$reset_yes list   # reset_yes: set by cmd_test, which must not pass -y as an argument
     [ "${1:-}" != -y ] || { yes=1; shift; }
     [ $# -le 1 ] || { echo "reset takes at most one snapshot name, got: $*" >&2; exit 1; }
     check_snapshot_name "${1:-clean}"
@@ -1518,7 +1519,8 @@ cmd_fetch() {
 # The command runs in a login shell, with the PATH of an interactive session (e.g.
 # ~/.local/bin from provisioning); devvm exits with its status.
 cmd_test() {
-    local snap=clean reset=1 yes='' ws dir cmd asked_by=test   # asked_by: for cmd_reset's hint
+    # asked_by and reset_yes: for cmd_reset, which sees them as a callee
+    local snap=clean reset=1 reset_yes='' ws dir cmd asked_by=test
     # A project command "test" predates this one and keeps working
     if declare -F project_cmd_test > /dev/null; then
         project_cmd_test "$@"
@@ -1527,7 +1529,7 @@ cmd_test() {
     while [ $# -gt 0 ]; do
         case $1 in
             --no-reset) reset=''; shift ;;
-            -y) yes=-y; shift ;;
+            -y) reset_yes=1; shift ;;
             --snapshot) [ $# -ge 2 ] || { echo "--snapshot needs a snapshot name" >&2; exit 1; }
                         snap=$2; shift 2 ;;
             --) shift; break ;;
@@ -1543,7 +1545,10 @@ cmd_test() {
         exit 1
     fi
     require_vm
-    [ -z "$reset" ] || cmd_reset $yes "$snap"
+    if [ -n "$reset" ]; then
+        check_snapshot_name "$snap"
+        cmd_reset "$snap"
+    fi
     ws=$(vm_workspace)
     if [ -n "$ws" ]; then
         dir=$(printf %q "$ws")

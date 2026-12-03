@@ -23,7 +23,7 @@ stub_vm() {
     WS=$TMP/ws
     write_run_sh "$WS"
     require_vm() { :; }
-    [ -n "${1:-}" ] || cmd_reset() { echo "reset $*" >> "$TMP/calls"; }
+    [ -n "${1:-}" ] || cmd_reset() { echo "reset${reset_yes:+ -y} $*" >> "$TMP/calls"; }
     cmd_push() { echo "push $*" >> "$TMP/calls"; }
     vm_workspace() { echo "$WS"; }
     vm_ssh() { [ $# -eq 1 ] || fail "vm_ssh with $# arguments"; bash -c "$1"; }
@@ -130,6 +130,15 @@ test_y_reverts_and_runs() {
     assert_contains "$out" "$HOME/vmrepo: main"
     assert_contains "$out" "pwd="
     assert_contains "$(cat "$TMP/calls")" "snapshot-revert"
+}
+
+test_a_snapshot_named_y_is_no_answer() {
+    . "$DEVVM"
+    DEVVM_TEST_COMMAND=./run.sh
+    stub_vm_with_unpushed_work
+    assert_fails cmd_test --snapshot -y < /dev/null
+    assert_contains "$(cat "$TMP/out")" "Invalid snapshot name"
+    assert_not_contains "$(cat "$TMP/calls")" snapshot-revert
 }
 
 test_y_goes_to_reset_and_after_dashes_to_the_tests() {
