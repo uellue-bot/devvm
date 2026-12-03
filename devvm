@@ -1129,6 +1129,7 @@ for g in "$HOME"/*/.git; do
         refs=$(git -C "$r" for-each-ref --format='%(objectname) %(refname)' refs/heads 2> /dev/null) ||
             { printf 'E\t%s\n' "$(clean "$r")"; continue; }
         while read -r sha ref; do
+            [ -n "$sha" ] || continue   # no branch yet: git init without a commit
             printf 'H\t%s\t%s\t%s\n' "$(clean "$r")" "$sha" "$(clean "${ref#refs/heads/}")"
         done <<< "$refs"
     fi

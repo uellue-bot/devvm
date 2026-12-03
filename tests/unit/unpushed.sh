@@ -84,6 +84,17 @@ test_repository_without_a_remote() {
     ! reverted || fail "reverted"
 }
 
+test_a_repository_without_a_commit() {
+    . "$DEVVM"; stub_vm
+    git_q init -q -b main "$HOME/empty"
+    out=$(cmd_reset < /dev/null)
+    assert_eq "$out" "Reverted $DEVVM_VM_NAME to snapshot clean"
+    touch "$HOME/empty/file"
+    assert_fails cmd_reset
+    assert_contains "$(cat "$TMP/out")" "$HOME/empty: 1 changed file"
+    assert_not_contains "$(cat "$TMP/out")" "could not be read"
+}
+
 test_repository_without_a_remote_outside_a_host_repository() {
     mkdir "$TMP/elsewhere"
     cd "$TMP/elsewhere"
