@@ -134,6 +134,12 @@ setup_ask() {   # PROMPT: the answer on stdout
 # come from standard input; an empty answer, or none, takes the offered value.
 cmd_setup() {
     local pool pubkey default_key f old_pool old_key old_agent old_account agent account answer prompt
+    # site.env is written in place of what is there: a file of its own, never a link's target
+    if [ -L "$SITE_ENV" ]; then
+        echo "$SITE_ENV is a link; devvm setup writes only a file of its own there. Replace the link with" >&2
+        echo "the file it points to, or edit that file by hand. Nothing was written." >&2
+        exit 1
+    fi
     old_pool=$(setup_old DEVVM_POOL_DIR) old_key=$(setup_old DEVVM_SSH_PUBKEY_FILE)
     old_agent=$(setup_old DEVVM_AGENT_DEFAULT) old_account=$(setup_old DEVVM_AGENT_ACCOUNT)
     [ "$old_agent" = 1 ] || old_agent=0
@@ -168,8 +174,15 @@ cmd_setup() {
             exit 1
         fi
     fi
+    # The answers become lines of site.env, which is sourced: absolute paths in a safe set
+    # of characters only, written in single quotes
+    for f in "$pool" "$pubkey"; do
+        if [[ ! $f =~ ^/[A-Za-z0-9._+/-]*$ ]]; then
+            echo "A path for setup is absolute, in letters, digits and . _ + - / only, not: $(vm_text "$(fit "$f")"); nothing was written" >&2
+            exit 1
+        fi
+    done
     as_user test -r "$pubkey" || { echo "Cannot read $pubkey" >&2; exit 1; }
-    case "$pool$pubkey" in *[[:space:]]*) echo "Paths must not contain whitespace" >&2; exit 1 ;; esac
     if ! as_user mkdir -p "$pool" 2>/dev/null; then
         echo "Cannot create $pool as $USER_NAME. Create it writable for that user, e.g." >&2
         echo "    sudo install -d -o $USER_NAME $pool" >&2
@@ -205,6 +218,12 @@ cmd_setup() {
     fi
 }
 
+# A line that setup writes: the value in single quotes. cmd_setup lets no value with a
+# quote through (paths and the login in safe sets of characters, the default 0 or 1).
+setup_line() {   # NAME VALUE
+    printf "%s='%s'\n" "$1" "$2"
+}
+
 # The comment lines above the lines that setup writes
 setup_comment() {   # NAME
     case $1 in
@@ -233,7 +252,7 @@ setup_update() {   # POOL KEY AGENT ACCOUNT, then their old values
         found=''
         while IFS= read -r line || [ -n "$line" ]; do
             if [[ $line =~ ^[[:space:]]*(export[[:space:]]+)?${names[i]}= ]]; then
-                printf '%s\n' "${names[i]}=${new[i]}"
+                setup_line "${names[i]}" "${new[i]}"
                 found=1
             else
                 printf '%s\n' "$line"
@@ -242,7 +261,7 @@ setup_update() {   # POOL KEY AGENT ACCOUNT, then their old values
         if [ -z "$found" ]; then
             last=$(tail -c 1 "$tmp")
             { [ -z "$last" ] || echo; echo; setup_comment "${names[i]}"
-              echo "${names[i]}=${new[i]}"; } >> "$tmp"
+              setup_line "${names[i]}" "${new[i]}"; } >> "$tmp"
         else
             cat "$tmp.edit" > "$tmp"
         fi
@@ -269,10 +288,10 @@ setup_write() {   # POOL KEY AGENT ACCOUNT
 
 EOF
         setup_comment DEVVM_POOL_DIR
-        echo "DEVVM_POOL_DIR=$1"
+        setup_line DEVVM_POOL_DIR "$1"
         echo
         setup_comment DEVVM_SSH_PUBKEY_FILE
-        echo "DEVVM_SSH_PUBKEY_FILE=$2"
+        setup_line DEVVM_SSH_PUBKEY_FILE "$2"
         cat <<'EOF'
 
 # Upper limits per VM, to keep the host from running out of resources; `create`
@@ -287,11 +306,11 @@ EOF
 
 EOF
         setup_comment DEVVM_AGENT_DEFAULT
-        echo "DEVVM_AGENT_DEFAULT=$3"
+        setup_line DEVVM_AGENT_DEFAULT "$3"
         if [ -n "$4" ]; then
             echo
             setup_comment DEVVM_AGENT_ACCOUNT
-            echo "DEVVM_AGENT_ACCOUNT=$4"
+            setup_line DEVVM_AGENT_ACCOUNT "$4"
         fi
     } | as_user tee "$SITE_ENV" > /dev/null
 }

@@ -34,7 +34,7 @@ written by `devvm setup`) < `<project>/.devvm/config.env` < environment. The sit
 project cannot raise them; `create` refuses a larger VM. [00393ca]
 
 `devvm setup` asks, in this order: the pool directory, the public key, whether VMs are
-agent machines by default (`[y/N]`, written as `DEVVM_AGENT_DEFAULT=1` or `0` under a
+agent machines by default (`[y/N]`, written as `DEVVM_AGENT_DEFAULT='1'` or `'0'` under a
 comment that names `--no-agent`), and only after a yes the agent account's login
 (`DEVVM_AGENT_ACCOUNT`; letters, digits, inner hyphens; empty: no line). It asks
 nothing about `DEVVM_SSH_FORWARD_AGENT` (forwarding is discouraged, and a question
@@ -45,7 +45,12 @@ no "overwrite?", and writes once at the end, through a file beside it, only the 
 lines whose value changed: replaced where they stand, or added at the end with their
 comment; every other line, comments and order stay; a value that equals the file's,
 also a missing `DEVVM_AGENT_DEFAULT` answered no, changes nothing. It says which lines
-changed, or that nothing did, in which case the file is not written. Against dropping
+changed, or that nothing did, in which case the file is not written. As `site.env` is
+sourced, an answer cannot become code: the paths must be absolute and in letters,
+digits and `. _ + - /`, the login as above, the default `y`, `n` or empty; anything
+else stops `setup` before anything is written. Every value is written in single quotes
+(`DEVVM_AGENT_DEFAULT='1'`). A link at `site.env` stops `setup` before it asks: it
+writes only a file of its own there, neither the link's target nor over the link. Against dropping
 the question: it was the one place that told a person they were about to change a
 working configuration. [the principal, 2026-12-02: "`devvm setup` would be a good place
 to settle the defaults with the user, no?"; Werkstatt's change d7-devvm-agent-machine,

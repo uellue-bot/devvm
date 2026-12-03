@@ -1,7 +1,7 @@
 #!/bin/bash
 # setup: the site settings it writes and what it checks on the way, with the answers on
 # standard input.
-# shellcheck disable=SC1090,SC2034,SC2317
+# shellcheck disable=SC1090,SC2030,SC2031,SC2034,SC2317  # SC2030/1: site.env sourced in a subshell
 # shellcheck source=tests/lib.sh
 . "$(dirname "$0")/../lib.sh"
 
@@ -43,10 +43,10 @@ first_run() {   # ANSWER... after the pool and the key
 
 test_a_first_run_with_agent_machines_by_default() {
     first_run y egg-bot
-    grep -qx DEVVM_AGENT_DEFAULT=1 "$(site)" || fail "no default line: $(cat "$(site)")"
-    grep -B3 -x DEVVM_AGENT_DEFAULT=1 "$(site)" | grep -q -- --no-agent || fail "the comment does not name --no-agent"
-    grep -qx DEVVM_AGENT_ACCOUNT=egg-bot "$(site)" || fail "no account line: $(cat "$(site)")"
-    grep -B1 -x DEVVM_AGENT_ACCOUNT=egg-bot "$(site)" | grep -q '^#' || fail "no comment above the account line"
+    grep -qx "DEVVM_AGENT_DEFAULT='1'" "$(site)" || fail "no default line: $(cat "$(site)")"
+    grep -B3 -x "DEVVM_AGENT_DEFAULT='1'" "$(site)" | grep -q -- --no-agent || fail "the comment does not name --no-agent"
+    grep -qx "DEVVM_AGENT_ACCOUNT='egg-bot'" "$(site)" || fail "no account line: $(cat "$(site)")"
+    grep -B1 -x "DEVVM_AGENT_ACCOUNT='egg-bot'" "$(site)" | grep -q '^#' || fail "no comment above the account line"
     assert_contains "$(cat "$TMP/out")" "agent machines by default"
     assert_contains "$(cat "$TMP/out")" "account"
 }
@@ -55,7 +55,7 @@ test_a_first_run_with_no_or_an_empty_answer() {
     local a
     for a in n ""; do
         first_run "$a"
-        grep -qx DEVVM_AGENT_DEFAULT=0 "$(site)" || fail "answer [$a]: $(cat "$(site)")"
+        grep -qx "DEVVM_AGENT_DEFAULT='0'" "$(site)" || fail "answer [$a]: $(cat "$(site)")"
         assert_not_contains "$(cat "$(site)")" DEVVM_AGENT_ACCOUNT=
         assert_not_contains "$(cat "$TMP/out")" "account"
     done
@@ -63,7 +63,7 @@ test_a_first_run_with_no_or_an_empty_answer() {
 
 test_an_empty_login_writes_no_line() {
     first_run y ""
-    grep -qx DEVVM_AGENT_DEFAULT=1 "$(site)" || fail "no default line"
+    grep -qx "DEVVM_AGENT_DEFAULT='1'" "$(site)" || fail "no default line"
     assert_not_contains "$(cat "$(site)")" DEVVM_AGENT_ACCOUNT=
 }
 
@@ -88,7 +88,7 @@ test_a_second_run_keeps_the_lines_it_does_not_ask_about() {
     assert_contains "$out" "[$TMP/pool]"
     assert_contains "$out" "[$TMP/key.pub]"
     assert_eq "$(diff "$TMP/before" "$(site)" | grep '^[<>]')" "< DEVVM_AGENT_DEFAULT=0
-> DEVVM_AGENT_DEFAULT=1" "the difference"
+> DEVVM_AGENT_DEFAULT='1'" "the difference"
     assert_contains "$out" "Changed in $(site): DEVVM_AGENT_DEFAULT"
 }
 
@@ -119,7 +119,7 @@ test_after_no_the_account_is_not_asked_and_its_line_is_kept() {
     setup_with "" "" n
     assert_eq "$RC" 0 "status of setup: $(cat "$TMP/out")"
     grep -qx DEVVM_AGENT_ACCOUNT=egg-bot "$(site)" || fail "the account line is gone"
-    grep -qx DEVVM_AGENT_DEFAULT=0 "$(site)" || fail "the default was not changed"
+    grep -qx "DEVVM_AGENT_DEFAULT='0'" "$(site)" || fail "the default was not changed"
     assert_not_contains "$(cat "$TMP/out")" "Login of"
 }
 
@@ -135,6 +135,47 @@ test_an_answer_that_is_neither_yes_nor_no_is_refused() {
     setup_with "" "" maybe
     [ "$RC" -ne 0 ] || fail "setup took: maybe"
     cmp "$TMP/before" "$(site)" || fail "site.env changed"
+}
+
+# An answer becomes a line that site.env runs when it is sourced: characters outside a
+# safe set for a path are refused, and nothing is written
+test_a_path_outside_the_safe_characters_is_refused() {
+    chmod o+x "$TMP"
+    cp "$(site)" "$TMP/before"
+    local a
+    for a in "$TMP/pool;touch\${IFS}$TMP/pwned" "$TMP/po\$(touch $TMP/pwned)ol" "$TMP/po'ol" relative/pool; do
+        setup_with "$a" "" ""
+        [ "$RC" -ne 0 ] || fail "setup took the pool [$a]"
+        assert_contains "$(cat "$TMP/out")" "nothing was written"
+        setup_with "" "$a" ""
+        [ "$RC" -ne 0 ] || fail "setup took the key [$a]"
+    done
+    cmp "$TMP/before" "$(site)" || fail "site.env changed: $(diff "$TMP/before" "$(site)")"
+    (. "$(site)")
+    [ ! -e "$TMP/pwned" ] || fail "an answer ran"
+}
+
+test_the_answers_are_written_quoted() {
+    first_run y egg-bot
+    grep -qx "DEVVM_POOL_DIR='$TMP/pool'" "$(site)" || fail "pool: $(cat "$(site)")"
+    grep -qx "DEVVM_SSH_PUBKEY_FILE='$TMP/key.pub'" "$(site)" || fail "key: $(cat "$(site)")"
+    grep -qx "DEVVM_AGENT_ACCOUNT='egg-bot'" "$(site)" || fail "account: $(cat "$(site)")"
+    setup_with "" "" "" other-bot
+    assert_eq "$RC" 0 "status of setup: $(cat "$TMP/out")"
+    grep -qx "DEVVM_AGENT_ACCOUNT='other-bot'" "$(site)" || fail "changed account: $(cat "$(site)")"
+}
+
+test_a_link_at_site_env_is_refused() {
+    chmod o+x "$TMP"
+    mkdir "$TMP/dotfiles"
+    mv "$(site)" "$TMP/dotfiles/site.env"
+    ln -s "$TMP/dotfiles/site.env" "$(site)"
+    cp "$TMP/dotfiles/site.env" "$TMP/before"
+    setup_with "" "" y egg-bot
+    [ "$RC" -ne 0 ] || fail "setup wrote through or over the link: $(cat "$TMP/out")"
+    assert_contains "$(cat "$TMP/out")" "is a link"
+    [ -L "$(site)" ] || fail "the link was replaced"
+    cmp "$TMP/before" "$TMP/dotfiles/site.env" || fail "the link's target changed"
 }
 
 run_tests

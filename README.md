@@ -60,7 +60,9 @@ environment. They are read in this order, later ones win:
    work as (`DEVVM_AGENT_ACCOUNT`; see "Agent machines"). Run it again to change these
    answers: it offers the values in the file, keeps every other line as it is, writes
    once at the end and says which lines changed, or that nothing did. With the answers
-   on standard input (no terminal), an empty line or none takes the offered value.
+   on standard input (no terminal), an empty line or none takes the offered value. The
+   paths must be absolute, in letters, digits and `. _ + - /`; setup writes the values in
+   single quotes, and refuses a link at `site.env` (it writes only a file of its own).
 3. `.devvm/config.env` of the project, if present
 4. the environment, per command: `DEVVM_RAM_MB=32768 devvm create`. Under `sudo`, pass
    them after `sudo`: `sudo DEVVM_RAM_MB=32768 devvm create`.
