@@ -1091,7 +1091,8 @@ cmd_snapshot() {
 
 # What a revert would delete from the VM: repositories directly in the VM user's home
 # folder, and their linked worktrees. One line per finding, tab-separated, the free text
-# last: W PATH N (changed files), B PATH N BRANCH (commits on no remote-tracking ref),
+# last: W PATH N (changed files), D PATH N (commits of a detached HEAD on no branch),
+# S PATH N (stashes), B PATH N BRANCH (commits on no remote-tracking ref),
 # H PATH SHA BRANCH (a branch head, of a repository without a remote: the host decides),
 # E PATH [BRANCH] (could not be read). Runs in the VM, as the argument of bash -c.
 UNPUSHED_SCRIPT=$(cat <<'EOS'
@@ -1110,7 +1111,21 @@ for g in "$HOME"/*/.git; do
         else
             printf 'E\t%s\n' "$(clean "$w")"
         fi
+        # A detached HEAD: its commits that no branch and no remote-tracking ref holds
+        if ! git -C "$w" symbolic-ref -q HEAD > /dev/null 2>&1; then
+            if n=$(git -C "$w" rev-list --count HEAD --not --branches --remotes 2> /dev/null); then
+                [ "$n" -eq 0 ] || printf 'D\t%s\t%s\n' "$(clean "$w")" "$n"
+            else
+                printf 'E\t%s\n' "$(clean "$w")"
+            fi
+        fi
     done < <(printf '%s\n' "$wts" | sed -n 's/^worktree //p')
+    # Stashes belong to the repository, not to a worktree
+    if st=$(git -C "$r" stash list 2> /dev/null); then
+        [ -z "$st" ] || printf 'S\t%s\t%s\n' "$(clean "$r")" "$(printf '%s\n' "$st" | wc -l)"
+    else
+        printf 'E\t%s\n' "$(clean "$r")"
+    fi
     if ! remotes=$(git -C "$r" remote 2> /dev/null); then
         printf 'E\t%s\n' "$(clean "$r")"; continue
     fi
@@ -1175,6 +1190,12 @@ unpushed_report() {
             W) [[ $a =~ ^[0-9]+$ ]] || { lines+=("$path: could not be read"); continue; }
                plural=s; [ "$a" -ne 1 ] || plural=''
                lines+=("$path: $a changed file$plural") ;;
+            D) [[ $a =~ ^[0-9]+$ ]] || { lines+=("$path: could not be read"); continue; }
+               plural=s; [ "$a" -ne 1 ] || plural=''
+               lines+=("$path: detached HEAD: $a commit$plural on no branch") ;;
+            S) [[ $a =~ ^[0-9]+$ ]] || { lines+=("$path: could not be read"); continue; }
+               plural=es; [ "$a" -ne 1 ] || plural=''
+               lines+=("$path: $a stash$plural") ;;
             B) [[ $a =~ ^[0-9]+$ ]] || { lines+=("$path: could not be read"); continue; }
                plural=s; [ "$a" -ne 1 ] || plural=''
                lines+=("$path: $(vm_text "$b"): $a commit$plural on no remote") ;;

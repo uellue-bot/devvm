@@ -325,9 +325,12 @@ a host repository as "cannot be compared". If the VM is shut off, saved or pause
 git fails in a repository, `reset` says so and asks as well. Nothing found: no question.
 Names from the VM are shown as printable ASCII, every other character (an umlaut, say) as
 `?`, runs of spaces squeezed and each line cut at 200 characters. The VM has 30 seconds
-and 64 KiB to answer; if it does not, that is "cannot look" and `reset` asks. Without a terminal the question fails, so scripts say `devvm reset -y`. Not counted:
-stashes, commits on a detached HEAD, and files outside the repositories; the question
-says that everything else changed in the VM since the snapshot is lost as well.
+and 64 KiB to answer; if it does not, that is "cannot look" and `reset` asks. Without a terminal the question fails, so scripts say `devvm reset -y`. A detached
+HEAD with commits on no branch ("detached HEAD: N commits on no branch") and stashes
+("N stashes") are listed as well. Not looked at: files outside any repository, and the
+shared checkout, which is the host's. So if no repository has unpushed work, such files
+are lost without a question; when the list is not empty, the question says that
+everything else changed in the VM since the snapshot is lost as well.
 
 ## Test runs
 

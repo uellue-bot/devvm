@@ -218,12 +218,15 @@ libvirt 11.3.
   `push`) reports its branch heads, and devvm asks the host repository whether it has
   each commit (`git cat-file -e`), after checking that the string is 40 hexadecimal
   digits; outside a host repository the branches are "cannot be compared". Findings are
-  listed (control characters removed, 20 lines at most) with one line that everything
+  listed (printable ASCII only, other bytes as `?`, runs of spaces squeezed, lines cut at
+  200 characters, 20 lines at most) with one line that everything
   else changed in the VM is lost too, and `confirm` asks; no terminal fails with the hint
-  `reset -y`. When the VM is not running, SSH fails or git fails in a repository, that is
-  a finding too, and `reset` asks. Nothing found: no question (a question every time
-  trains `-y`). Not counted: stashes, commits on a detached HEAD, files outside
-  repositories. [uellue-bot/devvm#6, measured 2026-12-01; the principal's decision that
+  `reset -y`. Also listed: a detached HEAD's commits that no branch and no remote-tracking
+  ref holds, and stashes. The VM has 30 s and 64 KiB to answer, and the answer must end
+  with `END`. When the VM is not running, SSH fails, the answer is late, too long or
+  incomplete, or git fails in a repository, that is a finding too, and `reset` asks.
+  Nothing found: no question (a question every time trains `-y`). Not looked at: files
+  outside repositories, the shared checkout (the host's). [uellue-bot/devvm#6, measured 2026-12-01; the principal's decision that
   it holds for every user, also for `reset` of a VM that is shut off]
 
 ## test
@@ -352,7 +355,7 @@ Things the sources do not settle; the answers belong here once decided.
 5. Should the kaizen plugin in `setup-dev` have an opt-out? Offered, not decided. [S]
    Decided 2026-11-06 for kaizen and its companions: no opt-out until someone asks for
    one; see "setup-dev and the Claude Code token".
-6. What `reset` does not look at: stashes, commits on a detached HEAD, repositories
+6. What `reset` does not look at: repositories
    deeper than `~/*/.git`, files outside repositories, and a remote-tracking ref that is
    stale in the VM (a commit pushed from the VM counts as pushed). Nobody has hit these;
    uellue-bot/devvm#6 names "the tools installed since, and the Claude Code setup" as lost

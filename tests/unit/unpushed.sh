@@ -84,6 +84,27 @@ test_repository_without_a_remote() {
     ! reverted || fail "reverted"
 }
 
+test_detached_head_and_stashes_are_listed() {
+    . "$DEVVM"; stub_vm
+    vm_repo proj
+    git_q -C "$HOME/proj" checkout -q --detach
+    out=$(cmd_reset < /dev/null)   # detached at a commit on a branch: nothing to lose
+    assert_not_contains "$out" proj
+    git_q -C "$HOME/proj" commit -q --allow-empty -m one
+    git_q -C "$HOME/proj" commit -q --allow-empty -m two
+    assert_fails cmd_reset
+    assert_contains "$(cat "$TMP/out")" "$HOME/proj: detached HEAD: 2 commits on no branch"
+    git_q -C "$HOME/proj" checkout -q main
+    git_q -C "$HOME/proj" branch -q -D -f detached 2> /dev/null || true
+    echo x > "$HOME/proj/f"; git_q -C "$HOME/proj" add f
+    git_q -C "$HOME/proj" stash -q
+    assert_fails cmd_reset
+    assert_contains "$(cat "$TMP/out")" "$HOME/proj: 1 stash"
+    echo y > "$HOME/proj/g"; git_q -C "$HOME/proj" add g; git_q -C "$HOME/proj" stash -q
+    assert_fails cmd_reset
+    assert_contains "$(cat "$TMP/out")" "$HOME/proj: 2 stashes"
+}
+
 test_a_repository_without_a_commit() {
     . "$DEVVM"; stub_vm
     git_q init -q -b main "$HOME/empty"
