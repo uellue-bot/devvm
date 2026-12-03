@@ -434,6 +434,18 @@ test_out_existing_folders_keep_their_mode() {
     assert_eq "$(cat x/sub/f)" f
 }
 
+# Also where errexit is off: a mode that cannot be kept stops the copy before it writes
+test_out_a_mode_that_cannot_be_kept_writes_nothing() {
+    . "$DEVVM"; stub_vm
+    as_user() { "$@"; }
+    chmod() { [[ $1 != --reference=* ]] || return 1; command chmod "$@"; }
+    mkdir -p x "$TMP/vm/out"; command chmod 700 x; command chmod 777 "$TMP/vm/out"
+    echo f > "$TMP/vm/out/f"
+    assert_fails cmd_cp :out/. ./x
+    assert_eq "$(stat -c %a x)" 700 "mode of x"
+    [ ! -e x/f ] || fail "x/f written"
+}
+
 test_out_a_link_as_a_link() {
     . "$DEVVM"; stub_vm
     ln -s /etc/passwd "$TMP/vm/lnk"

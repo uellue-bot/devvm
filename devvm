@@ -2972,7 +2972,7 @@ cp_out() {   # PATH (in the VM) DEST
     fi
     # Only regular files, folders and links [d5, decision 4e]: a FIFO makes the next
     # recursive read of its folder hang
-    odd=$(head -z -n 1 "$CP_TMP/odd" | tr -d '\0')
+    odd=$(head -z -n 1 "$CP_TMP/odd" | tr -d '\0') || exit 1
     if [ -n "$odd" ]; then
         [ "$contents" != 1 ] || odd=$src/${odd#c/}
         echo "$PROG cp: stopped: $(fit "$(vm_text "$odd")") from $DEVVM_VM_NAME is no file, folder or link; nothing was written." >&2
@@ -2980,7 +2980,7 @@ cp_out() {   # PATH (in the VM) DEST
     fi
     # A folder its owner cannot search (e.g. 600) or a file they cannot read: find lists
     # it, but cp would fail in the middle of the merge
-    odd=$(head -z -n 1 "$CP_TMP/unreadable" | tr -d '\0')
+    odd=$(head -z -n 1 "$CP_TMP/unreadable" | tr -d '\0') || exit 1
     if [ -n "$odd" ]; then
         [ "$contents" != 1 ] || odd=$src/${odd#c/}
         echo "$PROG cp: stopped: $(fit "$(vm_text "$odd")") from $DEVVM_VM_NAME cannot be read (its mode lacks r, or x for a folder); nothing was written." >&2
@@ -3035,7 +3035,7 @@ cp_out() {   # PATH (in the VM) DEST
     # A folder that exists keeps its mode: cp -a would give it the VM's (review of
     # 2026-12-03: ./x at 700 became 775)
     for rel in "${existing[@]}"; do
-        as_user chmod --reference="$target${rel:+/$rel}" -- "$CP_STAGE/$entry${rel:+/$rel}"
+        as_user chmod --reference="$target${rel:+/$rel}" -- "$CP_STAGE/$entry${rel:+/$rel}" || exit 1
     done
     if ! as_user cp -a --remove-destination -T -- "$CP_STAGE/$entry" "$target" 2> "$CP_TMP/cp"; then
         echo "$PROG cp: copying into $target failed; part of it may have been written. cp said:" >&2
@@ -3114,7 +3114,9 @@ cmd_cp() {
         # The messages of tar, find and cp in plain ASCII: in a UTF-8 locale they quote
         # with characters that vm_text shows as ???
         export LC_ALL=C
-        CP_TMP=$(mktemp -d)
+        # Each command below whose failure would let cp go on to write has its own
+        # check: errexit is off where cp is called in a condition
+        CP_TMP=$(mktemp -d) || exit 1
         if [ -n "$from_vm" ]; then
             cp_out "${1#*:}" "$2"
         else
