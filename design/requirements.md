@@ -93,7 +93,7 @@ free to do all of that, while its mistakes must not hit the host [README].
   kaizen recommends, Matt Pocock's skills and OpenSpec, without an opt-out ("let's push
   it on people a bit unless they complain") [owner, 2026-11-06]. The token exists
   because "logging in to claude over and over again was annoying". [be74a09, fab53b7, #1, S]
-  On an agent machine (F14) `setup-dev` instead runs the enrolment that the site names in
+  On an agent machine (F15) `setup-dev` instead runs the enrolment that the site names in
   `site.env`, at a full commit id, through a fixed interface, with no git identity and
   no installs of its own; the Claude token is the machine's own, named on the command,
   on standard input; the shared token's line stops it. [uellue-bot/devvm#7; the principal
@@ -105,7 +105,14 @@ free to do all of that, while its mistakes must not hit the host [README].
   pruning of unused base images. [4ba05da, 00393ca] Save to disk, so that a VM frees
   its RAM and CPUs and survives a host reboot, and restore; status and ls show the
   state. [user request, 2026-11-04]
-- **F14 Agent machines.** `devvm -n VM create --agent --from REMOTE` makes a VM marked,
+- **F14 Copying files**: `devvm cp` copies one file or folder into or out of a VM, with
+  the rules of `docker cp`: "follow docker here, as far as practical / applicable"
+  [owner, 2026-12-02; uellue-bot/devvm#5]. Without a shared folder there is no other
+  quick way, and plain `scp` fails on the host key [uellue-bot/devvm#5]. Out of a VM, a
+  folder is merged into an existing one as docker does, and `cp` stops where something
+  would be written through a link that already lies in the destination [owner,
+  2026-12-02, choice (a) of question d5-a].
+- **F15 Agent machines.** `devvm -n VM create --agent --from REMOTE` makes a VM marked,
   for its life, as an agent machine: it shares nothing with the workstation, gets no
   forwarded SSH agent whatever the site allows, none of the person's git identity, and
   `--no-agent` makes an ordinary VM. One line in `site.env` makes `--agent` the default
@@ -123,7 +130,7 @@ free to do all of that, while its mistakes must not hit the host [README].
   `ForwardAgent=no`, `ForwardX11=no` and `PermitLocalCommand=no` against the user's SSH
   configuration, and `devvm ssh -A` is refused, with one exception: a workstation whose
   `site.env` has `DEVVM_SSH_FORWARD_AGENT=1` allows `-A`, with a warning, except into an
-  agent machine (F14), and no git identity goes into an agent machine. Upstream
+  agent machine (F15), and no git identity goes into an agent machine. Upstream
   pushes happen on the host. [README, be74a09, uellue-bot/devvm#4; owner, 2026-12-02:
   "Make the state off, refused the default, and say how to enable when refused, and
   short reference why that is maybe not the best idea."; "Warning on `-A` would be
@@ -149,8 +156,9 @@ free to do all of that, while its mistakes must not hit the host [README].
   message and abort", whose remedy is to "remove the setting or fix the path", at
   `create` and before libvirt starts or reverts the VM. [4ba05da, b9afb11, S]
 - **N7 Few dependencies**: bash, git, libvirt, `virt-install`, `qemu-img`, and
-  `virtiofsd` for shares. The tests are plain bash; `shellcheck` and `python3-yaml` are
-  optional. [README]
+  `virtiofsd` for shares; for `cp` (F14), GNU `tar`, `cp` and `find` on the host and
+  `tar` and `cp` in the VM, all of Debian's base system. The tests are plain bash;
+  `shellcheck` and `python3-yaml` are optional. [README; d5]
 - **N8 Tested**: lint, unit tests without VMs, and an end-to-end test with real VMs,
   also in CI on a KVM runner. New behaviour comes with tests. A test that skips in CI
   while CI reports success is a defect. The e2e test includes `setup-dev`, accepting the
