@@ -340,7 +340,12 @@ rules of `docker cp` (F14) [OpenSpec change d5-copy of uellue-bot/werkstatt].
   is printed as `vm_text` prints it: printable ASCII only, at most 20 lines.
 - **Into a VM**: the VM's side unpacks into a new folder beside the destination and
   brings it into place the same way, without the checks: what it overwrites is the
-  VM's own.
+  VM's own. A link at the destination is treated as docker treats it: followed where it
+  is DEST and leads to a folder, replaced by a file, and a folder in its place stops
+  `cp` (`test_in_a_link_at_the_destination`, review of 2026-12-03).
+- **A file in the destination** that is read-only or a hard link to a file elsewhere is
+  replaced, not written into, both ways (`cp -a --remove-destination`; GNU cp 9.7 also
+  replaces a hard-linked file without that switch; review of 2026-12-03).
 - **Where it differs from `docker cp`**: no `-a`, `-L`, `-q` or `-` (a tar stream is
   `devvm ssh 'tar ...'`); the VM must run; files in the VM belong to the VM user, on the
   host to the invoking user; modes are kept except setuid and setgid, under the umask.

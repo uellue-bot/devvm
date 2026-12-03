@@ -251,6 +251,24 @@ test_in_a_folders_contents() {
     [ ! -e "$TMP/vm/www/site" ] || fail "copied the folder, not its contents"
 }
 
+# Into a VM, a link at the destination is the VM's own: followed where it is DEST and
+# leads to a folder, replaced where a file takes its place (the README says so)
+test_in_a_link_at_the_destination() {
+    . "$DEVVM"; stub_vm
+    echo a > a.txt; mkdir -p "$TMP/vm/real" site/sub; echo s > site/sub/s
+    ln -s real "$TMP/vm/d"; echo old > "$TMP/vm/old"; ln -s old "$TMP/vm/f"
+    cmd_cp ./a.txt :d
+    assert_eq "$(cat "$TMP/vm/real/a.txt")" a
+    cmd_cp ./a.txt :f
+    [ ! -L "$TMP/vm/f" ] || fail "f is still a link"
+    assert_eq "$(cat "$TMP/vm/f")" a
+    assert_eq "$(cat "$TMP/vm/old")" old
+    mkdir -p "$TMP/vm/www" "$TMP/vm/elsewhere"; ln -s ../elsewhere "$TMP/vm/www/sub"
+    assert_fails cmd_cp ./site/. :www
+    assert_contains "$(cat "$TMP/out")" "cannot overwrite non-directory"
+    [ -z "$(ls -A "$TMP/vm/elsewhere")" ] || fail "written through www/sub"
+}
+
 test_in_an_absolute_path() {
     . "$DEVVM"; stub_vm
     echo a > a.txt; mkdir "$TMP/abs"

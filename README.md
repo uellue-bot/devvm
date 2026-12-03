@@ -332,7 +332,18 @@ What differs from `docker cp`:
 | the container may be stopped | the VM must be running; one that is off, saved or paused is refused |
 | copies out of the container belong to you, into it to root | out of the VM to you, into it to the VM user |
 | `-a`, `-L`, `-q`, `-` (a tar stream) | not offered; for a stream: `devvm ssh 'tar -C DIR -cf - .' > x.tar` |
-| a link in the destination: follows it if it is the destination itself, refuses to put a folder in its place, replaces it by a file | out of a VM: stops at each of them, see below |
+| a link in the destination: follows it if it is the destination itself, refuses to put a folder in its place, replaces it by a file | into a VM, as docker: the VM's links are followed or replaced; out of a VM: stops at each of them, see below |
+
+A relative path in the VM starts at the VM user's home folder, not at the workspace:
+after `devvm ssh 'cd out && ls'`, the same folder is `:out`, and a file in the workspace
+is `:/workspaces/<folder name>/file`.
+
+Into a VM, a link already at the destination is the VM's own and is treated as docker
+treats it: a destination that is a link to a folder is followed (`devvm cp ./a.txt :d`
+writes into the folder `d` leads to), a file takes the place of a link of the same name
+(the link is replaced, not written through), and a folder that would take the place of a
+link stops `cp` with cp's message. A file in the destination that is read-only or a hard
+link is replaced as well, not written into.
 
 Links whose target lies outside are treated as docker treats them, in both directions: a
 relative link that leads out of the folder the copy goes into (`../../elsewhere`, also
