@@ -1,0 +1,514 @@
+#!/bin/bash
+# cp copies a file or folder into or out of a VM, with the rules of docker cp
+# [uellue-bot/devvm#5]. libvirt is replaced by stubs; the command devvm would run over
+# SSH runs locally in $TMP/vm, which plays the VM user's home folder. The workstation's
+# side works in $TMP/w.
+# shellcheck disable=SC1090,SC2034,SC2317  # SC2317: stubs, called indirectly
+# shellcheck source=tests/lib.sh
+. "$(dirname "$0")/../lib.sh"
+
+need_libvirt_group() {
+    id -nG | tr ' ' '\n' | grep -qx libvirt || skip "not in the libvirt group"
+}
+
+# A running VM whose SSH runs the command in $TMP/vm; with ANSWER set, the VM answers
+# with that file instead (a tar archive made by hand)
+stub_vm() {
+    mkdir -p "$TMP/vm" "$TMP/w"
+    cd "$TMP/w"
+    ANSWER=
+    require_vm() { :; }
+    vm_state() { echo running; }
+    vm_ip() { echo 192.0.2.1; }
+    vm_ssh() {
+        if [ -n "$ANSWER" ]; then cat "$ANSWER"; return; fi
+        (cd "$TMP/vm" && bash -c "$1")
+    }
+}
+
+# Every entry under DIR with type, mode, link target and content, one per line
+tree_of() {
+    (cd "$1" && find . -printf '%p %y %m %l\n' | sort
+     find . -type f -exec md5sum {} + | sort)
+}
+
+# No folder of cp's own is left behind
+no_stage_left() {
+    local left
+    left=$(find "$TMP/w" "$TMP/vm" -name '.devvm-cp.*')
+    [ -z "$left" ] || fail "left behind: $left"
+}
+
+# ---- the arguments
+
+test_one_side_must_be_a_vm() {
+    . "$DEVVM"; stub_vm
+    echo a > a
+    for args in "./a ./b" ":a :b" "vm1:a vm1:b" "./a" "./a :b :c" ""; do
+        # shellcheck disable=SC2086  # the words are the arguments
+        assert_fails cmd_cp $args
+        assert_contains "$(cat "$TMP/out")" "Usage: $PROG [-n VM] cp VM:SRC DEST"
+    done
+    [ ! -e b ] || fail "copied"
+    [ -z "$(ls -A "$TMP/vm")" ] || fail "copied into the VM"
+}
+
+test_a_name_against_another_n() {
+    assert_fails "$DEVVM" -n other cp vm1:a ./b
+    assert_contains "$(cat "$TMP/out")" "names the VM vm1, but -n names other"
+}
+
+test_a_named_vm_is_the_one_acted_on() {
+    need_libvirt_group
+    assert_fails "$DEVVM" cp no-such-vm-d5:a ./b
+    assert_contains "$(cat "$TMP/out")" "No VM no-such-vm-d5 (see: devvm ls -a)"
+}
+
+test_an_invalid_vm_name() {
+    assert_fails "$DEVVM" cp 'a/b:c' ./b
+    assert_contains "$(cat "$TMP/out")" "Invalid VM name: a/b"
+}
+
+test_a_local_path_with_a_colon() {
+    . "$DEVVM"; stub_vm
+    echo a > 'a:b'
+    cmd_cp ./a:b :copy
+    assert_eq "$(cat "$TMP/vm/copy")" a
+    cmd_cp "$TMP/w/a:b" :copy2
+    assert_eq "$(cat "$TMP/vm/copy2")" a
+}
+
+test_a_source_without_a_name() {
+    . "$DEVVM"; stub_vm
+    for src in : :. :.. :/ ; do
+        assert_fails cmd_cp "$src" ./x
+        assert_contains "$(cat "$TMP/out")" "name a file or folder"
+    done
+    [ ! -e x ] || fail "copied"
+}
+
+test_a_vm_that_is_not_running() {
+    . "$DEVVM"; stub_vm
+    echo a > a
+    for vm_now in "shut off" saved paused; do
+        vm_state() { echo "$vm_now"; }
+        assert_fails cmd_cp ./a :a
+        case $vm_now in
+            "shut off") assert_contains "$(cat "$TMP/out")" "$DEVVM_VM_NAME is shut off" ;;
+            *) assert_contains "$(cat "$TMP/out")" "$DEVVM_VM_NAME is $vm_now" ;;
+        esac
+    done
+    [ ! -e "$TMP/vm/a" ] || fail "copied"
+}
+
+# ---- into a VM: docker's rules
+
+test_in_a_file() {
+    . "$DEVVM"; stub_vm
+    printf 'report\n' > report.md; chmod 640 report.md
+    cmd_cp ./report.md :back.md
+    assert_eq "$(cat "$TMP/vm/back.md")" report
+    assert_eq "$(stat -c %a "$TMP/vm/back.md")" 640 "mode"
+    no_stage_left
+}
+
+test_in_a_file_into_a_folder() {
+    . "$DEVVM"; stub_vm
+    echo a > a.txt; mkdir "$TMP/vm/docs"
+    cmd_cp ./a.txt :docs
+    assert_eq "$(cat "$TMP/vm/docs/a.txt")" a
+}
+
+test_in_a_file_onto_a_file() {
+    . "$DEVVM"; stub_vm
+    echo new > a.txt; echo old > "$TMP/vm/a.txt"
+    cmd_cp a.txt :a.txt
+    assert_eq "$(cat "$TMP/vm/a.txt")" new
+}
+
+test_in_a_file_to_a_missing_folder() {
+    . "$DEVVM"; stub_vm
+    echo a > a.txt
+    assert_fails cmd_cp ./a.txt :nothing/
+    assert_contains "$(cat "$TMP/out")" "nothing/"
+    [ ! -e "$TMP/vm/nothing" ] || fail "created"
+    no_stage_left
+}
+
+test_in_a_missing_parent() {
+    . "$DEVVM"; stub_vm
+    echo a > a.txt
+    assert_fails cmd_cp ./a.txt :no/such/folder/file
+    assert_contains "$(cat "$TMP/out")" "no/such/folder"
+    [ ! -e "$TMP/vm/no" ] || fail "created"
+}
+
+test_in_a_missing_source() {
+    . "$DEVVM"; stub_vm
+    assert_fails cmd_cp ./nothing-here :x
+    assert_contains "$(cat "$TMP/out")" "./nothing-here"
+    [ ! -e "$TMP/vm/x" ] || fail "created"
+}
+
+# A folder with a file whose name has a space, an executable, a link and an empty folder
+make_site() {   # DIR
+    mkdir -p "$1/sub" "$1/empty"
+    echo one > "$1/with space"
+    printf '#!/bin/sh\n' > "$1/sub/run"; chmod 755 "$1/sub/run"
+    ln -s 'with space' "$1/link"
+}
+
+test_in_a_folder_to_a_new_name() {
+    . "$DEVVM"; stub_vm
+    make_site site
+    cmd_cp ./site :www
+    assert_eq "$(tree_of "$TMP/vm/www")" "$(tree_of site)"
+}
+
+test_in_a_folder_onto_a_file() {
+    . "$DEVVM"; stub_vm
+    make_site site; echo f > "$TMP/vm/www"
+    assert_fails cmd_cp ./site :www
+    assert_contains "$(cat "$TMP/out")" "cannot copy a folder onto the file www"
+    assert_eq "$(cat "$TMP/vm/www")" f
+}
+
+test_in_a_folder_into_a_folder() {
+    . "$DEVVM"; stub_vm
+    make_site site; mkdir "$TMP/vm/www"
+    cmd_cp ./site :www
+    assert_eq "$(tree_of "$TMP/vm/www/site")" "$(tree_of site)"
+}
+
+test_in_a_folders_contents() {
+    . "$DEVVM"; stub_vm
+    make_site site; mkdir "$TMP/vm/www"; echo keep > "$TMP/vm/www/keep"
+    cmd_cp ./site/. :www
+    assert_eq "$(cat "$TMP/vm/www/with space")" one
+    assert_eq "$(cat "$TMP/vm/www/keep")" keep
+    [ -x "$TMP/vm/www/sub/run" ] || fail "not executable"
+    [ ! -e "$TMP/vm/www/site" ] || fail "copied the folder, not its contents"
+}
+
+test_in_an_absolute_path() {
+    . "$DEVVM"; stub_vm
+    echo a > a.txt; mkdir "$TMP/abs"
+    cmd_cp ./a.txt ":$TMP/abs"
+    assert_eq "$(cat "$TMP/abs/a.txt")" a
+}
+
+# ---- out of a VM: docker's rules
+
+test_out_and_back_a_file() {
+    . "$DEVVM"; stub_vm
+    echo report > "$TMP/vm/report.md"; chmod 750 "$TMP/vm/report.md"
+    cmd_cp :report.md ./report.md
+    assert_eq "$(cat report.md)" report
+    assert_eq "$(stat -c %a report.md)" 750 "mode"
+    cmd_cp ./report.md :back.md
+    assert_eq "$(cat "$TMP/vm/back.md")" report
+    assert_eq "$(stat -c %a "$TMP/vm/back.md")" 750 "mode"
+    no_stage_left
+}
+
+test_out_a_file_into_a_folder() {
+    . "$DEVVM"; stub_vm
+    echo a > "$TMP/vm/a.txt"; mkdir docs
+    cmd_cp :a.txt docs
+    assert_eq "$(cat docs/a.txt)" a
+    no_stage_left
+}
+
+test_out_a_file_onto_a_file() {
+    . "$DEVVM"; stub_vm
+    echo new > "$TMP/vm/a.txt"; echo old > a.txt
+    cmd_cp :a.txt ./a.txt
+    assert_eq "$(cat a.txt)" new
+}
+
+test_out_a_file_to_a_missing_folder() {
+    . "$DEVVM"; stub_vm
+    echo a > "$TMP/vm/a.txt"
+    assert_fails cmd_cp :a.txt ./nothing/
+    assert_contains "$(cat "$TMP/out")" "./nothing/"
+    [ -z "$(ls -A)" ] || fail "created: $(ls -A)"
+}
+
+test_out_a_missing_parent() {
+    . "$DEVVM"; stub_vm
+    echo a > "$TMP/vm/a.txt"
+    assert_fails cmd_cp :a.txt ./no/such/folder/file
+    assert_contains "$(cat "$TMP/out")" "./no/such/folder"
+    [ -z "$(ls -A)" ] || fail "created: $(ls -A)"
+}
+
+test_out_a_missing_source() {
+    . "$DEVVM"; stub_vm
+    assert_fails cmd_cp :nothing-here ./x
+    assert_contains "$(cat "$TMP/out")" "nothing-here"
+    [ ! -e x ] || fail "created"
+    no_stage_left
+}
+
+test_out_a_folder_to_a_new_name() {
+    . "$DEVVM"; stub_vm
+    make_site site
+    cmd_cp ./site :site
+    cmd_cp :site ./copy
+    assert_eq "$(tree_of copy)" "$(tree_of site)"
+    no_stage_left
+}
+
+test_out_a_folder_onto_a_file() {
+    . "$DEVVM"; stub_vm
+    make_site "$TMP/vm/site"; echo f > x
+    assert_fails cmd_cp :site ./x
+    assert_contains "$(cat "$TMP/out")" "cannot copy a folder onto the file ./x"
+    assert_eq "$(cat x)" f
+    no_stage_left
+}
+
+test_out_a_folder_into_a_folder() {
+    . "$DEVVM"; stub_vm
+    make_site "$TMP/vm/site"; mkdir www
+    cmd_cp :site www
+    assert_eq "$(tree_of www/site)" "$(tree_of "$TMP/vm/site")"
+}
+
+test_out_a_folders_contents_to_a_new_name() {
+    . "$DEVVM"; stub_vm
+    make_site "$TMP/vm/site"
+    cmd_cp :site/. ./www
+    assert_eq "$(tree_of www)" "$(tree_of "$TMP/vm/site")"
+}
+
+test_out_a_folder_merged_a_second_time() {
+    . "$DEVVM"; stub_vm
+    mkdir -p "$TMP/vm/results" results
+    echo new > "$TMP/vm/results/a.txt"
+    echo old > results/a.txt; echo mine > results/mine.txt
+    cmd_cp :results/. ./results
+    assert_eq "$(cat results/a.txt)" new
+    assert_eq "$(cat results/mine.txt)" mine
+}
+
+test_out_a_link_as_a_link() {
+    . "$DEVVM"; stub_vm
+    ln -s /etc/passwd "$TMP/vm/lnk"
+    cmd_cp :lnk ./lnk
+    assert_eq "$(readlink lnk)" /etc/passwd
+}
+
+test_out_a_read_only_folder() {
+    . "$DEVVM"; stub_vm
+    mkdir -p "$TMP/vm/ro/sub"; echo a > "$TMP/vm/ro/sub/a"; chmod 555 "$TMP/vm/ro/sub"
+    cmd_cp :ro ./ro
+    assert_eq "$(cat ro/sub/a)" a
+    assert_eq "$(stat -c %a ro/sub)" 555 "mode"
+    no_stage_left
+    chmod -R u+w ro "$TMP/vm/ro"   # for the clean-up of the test
+}
+
+test_out_a_setuid_bit_is_not_kept() {
+    . "$DEVVM"; stub_vm
+    echo x > "$TMP/vm/tool"; chmod 4755 "$TMP/vm/tool"
+    cmd_cp :tool ./tool
+    assert_eq "$(stat -c %a tool)" 755 "mode"
+}
+
+# ---- out of a VM: what the VM's archive holds
+
+# An archive of FILE in DIR under the member name NAME
+archive_as() {   # DIR FILE NAME [tar options]
+    local dir=$1 file=$2 name=$3
+    shift 3
+    tar -C "$dir" -cf "$TMP/answer.tar" --transform "s,^$file,$name," "$@" "$file" 2> /dev/null
+    ANSWER=$TMP/answer.tar
+}
+
+test_out_an_archive_with_another_name() {
+    . "$DEVVM"; stub_vm
+    echo x > "$TMP/vm/other.md"
+    archive_as "$TMP/vm" other.md other.md
+    assert_fails cmd_cp :report.md ./report.md
+    assert_contains "$(cat "$TMP/out")" "not just report.md"
+    [ -z "$(ls -A)" ] || fail "moved: $(ls -A)"
+}
+
+test_out_an_archive_with_two_entries() {
+    . "$DEVVM"; stub_vm
+    echo x > "$TMP/vm/report.md"; echo y > "$TMP/vm/extra"
+    tar -C "$TMP/vm" -cf "$TMP/answer.tar" report.md extra
+    ANSWER=$TMP/answer.tar
+    assert_fails cmd_cp :report.md ./report.md
+    assert_contains "$(cat "$TMP/out")" "not just report.md"
+    [ -z "$(ls -A)" ] || fail "moved: $(ls -A)"
+}
+
+test_out_members_that_point_outside() {
+    . "$DEVVM"; stub_vm
+    mkdir "$TMP/victim"
+    echo x > "$TMP/vm/report.md"
+    archive_as "$TMP/vm" report.md ../victim/escaped
+    assert_fails cmd_cp :report.md ./report.md
+    assert_contains "$(cat "$TMP/out")" "Member name contains '..'"
+    archive_as "$TMP/vm" report.md "$TMP/victim/absolute" -P
+    assert_fails cmd_cp :report.md ./report.md
+    assert_contains "$(cat "$TMP/out")" "Removing leading \`/'"
+    # Into a folder's contents, the absolute member would land inside: a stop all the same
+    mkdir www
+    assert_fails cmd_cp :site/. ./www
+    assert_contains "$(cat "$TMP/out")" "Removing leading \`/'"
+    [ -z "$(ls -A "$TMP/victim")" ] || fail "written outside: $(ls -A "$TMP/victim")"
+    [ -z "$(ls -A www)" ] || fail "moved: $(ls -A www)"
+    no_stage_left
+}
+
+test_out_a_folder_that_cannot_be_read_through() {
+    . "$DEVVM"; stub_vm
+    mkdir -p "$TMP/vm/out/d"; echo a > "$TMP/vm/out/d/a"
+    tar -C "$TMP/vm" -cf "$TMP/answer.tar" --mode=a-rwx out
+    ANSWER=$TMP/answer.tar
+    mkdir x
+    assert_fails cmd_cp :out/. ./x
+    assert_contains "$(cat "$TMP/out")" "cannot be read through; nothing was written"
+    [ -z "$(ls -A x)" ] || fail "written: $(ls -A x)"
+    no_stage_left
+}
+
+test_out_a_fifo_is_not_taken() {
+    . "$DEVVM"; stub_vm
+    mkdir -p "$TMP/vm/out/d"; echo a > "$TMP/vm/out/a"; mkfifo "$TMP/vm/out/d/pipe"
+    assert_fails cmd_cp :out ./x
+    assert_contains "$(cat "$TMP/out")" "out/d/pipe"
+    [ ! -e x ] || fail "./x exists"
+    no_stage_left
+}
+
+# ---- out of a VM: links in the destination (the table "The merge of decision 4a")
+
+victim() {
+    mkdir -p "$TMP/outside"; echo victim > "$TMP/outside/victim"
+}
+victim_unchanged() {
+    assert_eq "$(ls -A "$TMP/outside")" victim "the folder outside"
+    assert_eq "$(cat "$TMP/outside/victim")" victim "the file outside"
+}
+
+test_out_the_second_copy_through_a_link() {
+    . "$DEVVM"; stub_vm
+    mkdir -p "$TMP/vm/out" outside-marker
+    ln -s ../outside-marker "$TMP/vm/out/d"
+    cmd_cp :out ./x
+    assert_eq "$(readlink x/d)" ../outside-marker
+    rm "$TMP/vm/out/d"; mkdir "$TMP/vm/out/d"; echo f > "$TMP/vm/out/d/f"; echo g > "$TMP/vm/out/g"
+    assert_fails cmd_cp :out/. ./x
+    assert_contains "$(cat "$TMP/out")" "./x/d is a link"
+    [ -z "$(ls -A outside-marker)" ] || fail "written through the link"
+    [ ! -e x/g ] || fail "x/g written"
+    no_stage_left
+}
+
+test_out_a_link_deeper_in_the_tree() {
+    . "$DEVVM"; stub_vm
+    victim
+    mkdir -p x/a/b "$TMP/vm/x/a/b/c"; ln -s "$TMP/outside" x/a/b/c
+    echo f > "$TMP/vm/x/a/b/c/f"
+    assert_fails cmd_cp :x/. ./x
+    assert_contains "$(cat "$TMP/out")" "./x/a/b/c is a link"
+    victim_unchanged
+}
+
+test_out_a_link_as_the_last_component() {
+    . "$DEVVM"; stub_vm
+    victim
+    ln -s "$TMP/outside/victim" report.md
+    echo vm > "$TMP/vm/report.md"
+    assert_fails cmd_cp :report.md ./report.md
+    assert_contains "$(cat "$TMP/out")" "./report.md is a link"
+    victim_unchanged
+    # the same link, met inside a folder
+    mkdir x; ln -s "$TMP/outside/victim" x/report.md
+    assert_fails cmd_cp :report.md ./x
+    assert_contains "$(cat "$TMP/out")" "./x/report.md is a link"
+    victim_unchanged
+}
+
+test_out_the_destination_is_a_link_to_a_folder() {
+    . "$DEVVM"; stub_vm
+    victim
+    ln -s "$TMP/outside" x
+    mkdir "$TMP/vm/out"; echo f > "$TMP/vm/out/f"
+    for dest in ./x ./x/; do
+        assert_fails cmd_cp :out/. "$dest"
+        assert_contains "$(cat "$TMP/out")" "./x is a link"
+        assert_contains "$(cat "$TMP/out")" "If you mean the folder it leads to, type that folder: $TMP/outside"
+    done
+    victim_unchanged
+}
+
+test_out_an_honest_merge() {
+    . "$DEVVM"; stub_vm
+    victim
+    mkdir -p dest/sub "$TMP/vm/dest/sub/empty"
+    echo old > dest/sub/x; echo z > dest/sub/z; ln -s ../outside dest/l
+    echo new > "$TMP/vm/dest/sub/x"
+    printf '#!/bin/sh\n' > "$TMP/vm/dest/sub/y"; chmod 755 "$TMP/vm/dest/sub/y"
+    ln -s elsewhere "$TMP/vm/dest/l"
+    cmd_cp :dest/. ./dest
+    assert_eq "$(cat dest/sub/x)" new
+    [ -x dest/sub/y ] || fail "y not executable"
+    assert_eq "$(cat dest/sub/z)" z
+    [ -d dest/sub/empty ] || fail "no empty folder"
+    assert_eq "$(readlink dest/l)" elsewhere
+    victim_unchanged
+}
+
+test_out_a_link_from_the_vm_beside_an_old_link() {
+    . "$DEVVM"; stub_vm
+    victim
+    mkdir -p dest "$TMP/vm/dest/sub"
+    ln -s "$TMP/outside" dest/l
+    ln -s ../l/victim "$TMP/vm/dest/sub/k"
+    cmd_cp :dest/. ./dest
+    assert_eq "$(readlink dest/sub/k)" ../l/victim
+    victim_unchanged
+}
+
+test_out_a_link_from_the_vm_over_a_link() {
+    . "$DEVVM"; stub_vm
+    victim
+    mkdir -p x "$TMP/vm/out"
+    ln -s "$TMP/outside/victim" x/latest
+    ln -s other "$TMP/vm/out/latest"
+    cmd_cp :out/. ./x
+    assert_eq "$(readlink x/latest)" other
+    victim_unchanged
+}
+
+# ---- text from the VM
+
+test_out_an_escape_character_does_not_reach_the_terminal() {
+    . "$DEVVM"; stub_vm
+    local esc=$'\e[31mred'
+    mkdir -p x "$TMP/vm/out/$esc" "$TMP/outside"
+    ln -s "$TMP/outside" "x/$esc"
+    echo f > "$TMP/vm/out/$esc/f"
+    assert_fails cmd_cp :out/. ./x
+    assert_contains "$(cat "$TMP/out")" "is a link"
+    assert_not_contains "$(cat "$TMP/out")" $'\e'
+    rm "x/$esc"; mkfifo "$TMP/vm/out/$esc/pipe"
+    assert_fails cmd_cp :out/. ./x
+    assert_contains "$(cat "$TMP/out")" "pipe"
+    assert_not_contains "$(cat "$TMP/out")" $'\e'
+}
+
+test_the_vms_error_output_is_printed_as_data() {
+    . "$DEVVM"; stub_vm
+    vm_ssh() { printf 'bad\e]0;title\a\n' >&2; return 2; }
+    assert_fails cmd_cp :a ./a
+    assert_contains "$(cat "$TMP/out")" "bad?]0;title?"
+    assert_not_contains "$(cat "$TMP/out")" $'\e'
+}
+
+run_tests

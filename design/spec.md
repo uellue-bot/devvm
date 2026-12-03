@@ -290,6 +290,63 @@ takes precedence, since it predates the built-in command.
 - Commits travel through the host repository, so the VM never holds upstream
   credentials. Both refuse on a shared VM.
 
+## cp
+
+`devvm cp VM:SRC DEST` and `devvm cp SRC VM:DEST` copy one file or folder, with the
+rules of `docker cp` (F14) [OpenSpec change d5-copy of uellue-bot/werkstatt].
+
+- **Arguments**, as docker splits them: an argument is a VM's path if it has a colon and
+  neither starts with `/` nor has a part before the colon that starts with `.`; so a
+  local path with a colon is written `./a:b` or absolute. `:PATH` is the VM devvm acts
+  on. `NAME:PATH` without `-n` starts devvm again with `-n NAME`, because settings are
+  chosen by the VM's name at start-up; a NAME other than a given `-n` is an error.
+  Exactly one side is in a VM. A relative path in the VM is relative to the VM user's
+  home folder (where an SSH session starts); docker's are relative to `/`.
+- **Rules**, the same both ways (`cp_target`, which also runs in the VM): a file to a
+  missing DEST becomes DEST, to `DEST/` fails, onto a file replaces it, into a folder
+  lands under its own name; a folder to a missing DEST (also `DEST/`) becomes DEST, onto
+  a file fails, into a folder lands under its own name, and `SRC/.` merges its contents
+  into DEST. A missing parent is an error that names it. A link is copied as a link.
+  Checked against Docker 26.1.5 on 2026-12-03, with a throw-away container: the same
+  results for all of these, both ways.
+- **Transport**: a tar stream through `vm_ssh`, so the VM's host key and devvm's SSH
+  options hold; not `scp`, which follows links and has no `SRC/.` rule. A VM that is
+  off, saved or paused is refused with `devvm ssh`'s message.
+- **Out of a VM** [owner, 2026-12-02, choice (a) of question d5-a; review of
+  2026-12-02, V14]: the stream is unpacked by the invoking user (never root, `as_user`),
+  without `tar -p`, so a setuid or setgid bit is not kept and the umask applies, into a
+  new empty folder `.devvm-cp.XXXXXX` in the folder the copy writes into. Then, before
+  anything is written to the destination, `cp` stops, names the entry and writes
+  nothing, if: tar failed or warned (a leading `/` or a `..` in a member's name); the
+  folder holds anything but the one entry asked for; an entry is not a regular file, a
+  folder or a link (a FIFO would make the next recursive read of its folder hang); DEST
+  as typed is itself a link (an earlier copy can have left it there; the message names
+  the folder it leads to); or a place where a file or folder would be written is a link
+  already lying in the destination (`find ENTRY ! -type l`, each path tested with
+  `[ -L ]`; a folder comes before what is in it, so a link at any depth is met first).
+  Only then `cp -a --remove-destination -T` merges the entry in: a link from the VM
+  replaces a link of the same name and is not followed. Without the check, plain
+  `cp -a` writes through a link in the destination (tried 2026-12-02, with GNU tar 1.35
+  and two extractions into one folder: the second wrote through the first's link).
+- **Text from the VM** (names in messages, the error output of tar and of the VM's side)
+  is printed as `vm_text` prints it: printable ASCII only, at most 20 lines.
+- **Into a VM**: the VM's side unpacks into a new folder beside the destination and
+  brings it into place the same way, without the checks: what it overwrites is the
+  VM's own.
+- **Where it differs from `docker cp`**: no `-a`, `-L`, `-q` or `-` (a tar stream is
+  `devvm ssh 'tar ...'`); the VM must run; files in the VM belong to the VM user, on the
+  host to the invoking user; modes are kept except setuid and setgid, under the umask.
+  Docker refuses a relative link whose target lies outside the folder it unpacks into
+  ("invalid symlink"); devvm copies it as a link (open question 7). A link that lies in
+  the destination: docker follows a DEST that is itself a link (it wrote into the folder
+  the link leads to), refuses a folder in its place ("cannot overwrite non-directory"),
+  and replaces it by a file; devvm stops at each ("Out of a VM" above).
+  Tried with Docker 26.1.5, 2026-12-03.
+- **Not guarded**: what the copied files are and what opens them later; a destination
+  that the VM itself can change between the check and the merge, through a folder it
+  shares with the host (the README says not to copy out of a VM into a folder that VM
+  shares); size and time: a VM can send as much as the disk takes (open question 8).
+
 ## Project configuration (`.devvm/`)
 
 - `config.env`: settings. `devvm init` writes a starting one.
@@ -414,3 +471,11 @@ Things the sources do not settle; the answers belong here once decided.
    stale in the VM (a commit pushed from the VM counts as pushed). Nobody has hit these;
    uellue-bot/devvm#6 names "the tools installed since, and the Claude Code setup" as lost
    too, which the fixed line says. [uellue-bot/devvm#6]
+7. `cp`: Docker 26.1.5 refuses to unpack a relative link whose target lies outside the
+   folder it unpacks into (`docker cp ctr:/site/. ./www` with `site/link -> ../x`:
+   "invalid symlink", exit 1, tried 2026-12-03), in both directions. devvm copies such a
+   link as a link and never follows it. Follow docker here as well?
+8. `cp`: the stream out of a VM has no bound in size or time; a VM can fill the disk
+   that holds the destination. Is a bound wanted, and which?
+9. `cp`: uellue-bot/devvm#5 asks for a note on `sshfs` in the README; left out, because
+   nobody has tried it.

@@ -295,6 +295,62 @@ Try it: `devvm ssh -A true` is refused, and with `ForwardAgent yes` for all host
 your `~/.ssh/config` and an agent running, `devvm ssh 'echo ${SSH_AUTH_SOCK:-none}'`
 prints `none`.
 
+## Copying files
+
+`devvm cp` copies one file or folder out of a VM or into it, as `docker cp` does, over
+the same verified SSH connection as every other command:
+
+```
+devvm cp :report.md ./report.md        # out of this checkout's VM, from ~/report.md there
+devvm cp ./paper.pdf :docs             # into the VM: ~/docs/paper.pdf, if docs is a folder
+devvm cp :results/. ./results          # the folder's contents, merged into ./results
+devvm cp myproject-main:/tmp/log .     # another VM, by name (the same as -n NAME)
+```
+
+The rules are docker's: a file to a path that does not exist is written under that
+name, onto a file replaces it, into a folder lands in it under its own name; a folder
+to a path that does not exist is created there, into a folder lands in it under its own
+name, and `FOLDER/.` copies its contents. A destination ending in `/` must be a folder,
+unless a folder is copied. Parent folders are not created. Folders go with everything in
+them, modes are kept (except setuid and setgid bits, and under the umask of the side
+that receives the copy), and a link is copied as a link. A local path that contains a colon
+is written with `./` or as an absolute path.
+
+What differs from `docker cp`:
+
+| docker cp | devvm cp |
+|---|---|
+| `CONTAINER:PATH` | `VM:PATH`, or `:PATH` for the VM devvm acts on (this checkout's, or `-n`'s) |
+| a path in the container is relative to `/` | a relative path in the VM is relative to the VM user's home folder (not to the workspace, where `devvm ssh` starts) |
+| the container may be stopped | the VM must be running; one that is off, saved or paused is refused |
+| copies out of the container belong to you, into it to root | out of the VM to you, into it to the VM user |
+| `-a`, `-L`, `-q`, `-` (a tar stream) | not offered; for a stream: `devvm ssh 'tar -C DIR -cf - .' > x.tar` |
+| a link in the destination: follows it if it is the destination itself, refuses to put a folder in its place, replaces it by a file | out of a VM: stops at each of them, see below |
+| refuses a relative link that points outside the folder it unpacks into | copies it as a link, and never follows it |
+
+Out of a VM, what arrives is written by the VM, so `cp` is careful with it. It unpacks
+the copy into a new empty folder (`.devvm-cp.XXXXXX`, next to what it writes, removed
+afterwards) as you, never as root, and checks it before anything is written to the
+destination. It stops, names the entry and writes nothing if the VM sent something other
+than what was asked for, if something in it is not a file, a folder or a link (a FIFO,
+a device), or if a place it would write to is a link that already lies in the
+destination: an earlier copy out of the VM can have left a link such as
+`./x/d -> ../elsewhere`, and the next `devvm cp :out/. ./x` would otherwise write
+through it. A link from the VM replaces a link of the same name and is not followed. A
+destination that is itself a link stops `cp` too; type the folder it leads to if you
+mean that one. Names from the VM are printed with printable ASCII only.
+
+Try it: `devvm ssh 'mkdir ~/out && ln -s ../elsewhere ~/out/d'`, then
+`devvm cp :out ./x` copies the link. Then
+`devvm ssh 'rm ~/out/d && mkdir ~/out/d && touch ~/out/d/f'`, and `devvm cp :out/. ./x`
+stops and names `./x/d`.
+
+What `cp` does not check: what the copied files are. A copy out of a VM is data the VM
+wrote; mind where you put it and what opens or runs it there (a script, a git hook in
+`.git/`, a `.devvm/` folder). Do not copy out of a VM into a folder that VM shares
+(`DEVVM_MOUNTS`, the shared checkout): the VM can change it between the check and the
+copy. `cp` sets no limit on size or time: a VM can send as much as the disk takes.
+
 ## Development with Claude Code
 
 ```
