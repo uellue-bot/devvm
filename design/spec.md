@@ -479,6 +479,42 @@ Read from the current checkout, or for a VM made with `create --from` from
   was annoying [#1]. The host's own login is not copied: host and VM would share one
   session; a separate token can be revoked separately. [be74a09]
 
+### setup-dev on an agent machine
+
+In place of all of the above, the site's enrolment, through rows I1 to I9 of Werkstatt's
+change d7-6-enrolment-interface (the table is the contract; its design gives each row's
+source) [uellue-bot/devvm#7; the principal's answers 1, 53 and 54 there]:
+
+- I1: `DEVVM_ENROL_REMOTE`, `DEVVM_ENROL_COMMIT`, `DEVVM_ENROL_SCRIPT`, optional
+  `DEVVM_ENROL_PARAMS`, read with `site_value` from `site.env` alone; at start-up a
+  different value of the environment or a project's file is replaced by the site's and
+  noted, and `setup-dev` says it ignored it. A missing one of the first three, a commit
+  that is not 40 lower-case hexadecimal digits, a script path with other than `[A-Za-z0-9._+-/]`
+  or a part `.` or `..`, a remote of another form than `create --from` takes, stop before
+  anything is fetched or sent.
+- I2: the commit is fetched (`--depth=1`, by id) into the pool's `definitions.git` under
+  `refs/devvm/enrolment/<commit>`, under its lock, unless it is there; the script must be
+  a `100755` blob of that commit. `git archive` of the commit goes over SSH to `sudo bash`
+  in the VM, which unpacks it to `<commit>.new`, owned by root, `go-w`, and moves it to
+  `/var/lib/devvm/enrolment/<commit>/`, replacing an earlier one (I7). The parameter file
+  goes unread to `/var/lib/devvm/enrolment/params`, mode 644; without the line an
+  earlier one is removed.
+- I3: as the VM's user, `cd` to the tree, `./<script> --vm <name> --commit <id>
+  --checkout ~/<repo> --upstream <remote>` [`--params <file>`] [`--claude-token-stdin`],
+  each value quoted for the VM's shell; `<repo>` and `<remote>` from the stored
+  definition (`repo`, `remote`); without a definition `setup-dev` stops.
+- I4: with `--claude-token-file FILE` the file's content is the standard input,
+  otherwise `/dev/null`; ssh gets no `-t`. FILE must be a readable regular file that
+  group and others cannot read (decision 2, where an ordinary VM only warns).
+  `DEVVM_CLAUDE_TOKEN_FILE` set anywhere (the variable after all settings, or the line
+  of `site.env`) stops `setup-dev` before anything is sent (answer 54). The file stays,
+  and `setup-dev` names it (decision 6). `--claude-token-file` on an ordinary VM is
+  refused, naming `DEVVM_CLAUDE_TOKEN_FILE`.
+- I5, I6: output and error output together, every byte other than tab and printable
+  ASCII shown as `?`, line by line; no hint of devvm's that names `claude`; the status of
+  the remote command is `setup-dev`'s.
+- I8: no git identity, no token but I4's, nothing of `guest/setup-dev.sh`.
+
 ## Privileges
 
 - `setup` makes the pool searchable by others (`o+x`) and walks the folders above it

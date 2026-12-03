@@ -414,6 +414,50 @@ What the mark does not hold against: the stored definition is shell code that ru
 devvm on this workstation and can do anything there; the guard is the question of
 `create --from` about its content.
 
+**setup-dev on an agent machine** runs your site's enrolment in it instead of devvm's own
+installs: devvm copies no git identity, installs nothing itself and prints no hint about
+Claude; the enrolment's own last lines say what comes next. A site names its enrolment
+in `~/.config/devvm/site.env`, and only there (the environment and a project's
+`config.env` do not count, and `setup-dev` says that it ignored such a line):
+
+```
+DEVVM_ENROL_REMOTE=https://github.com/me/site-enrolment   # a Git remote
+DEVVM_ENROL_COMMIT=<40 hexadecimal digits>                 # the full commit id, no branch or tag
+DEVVM_ENROL_SCRIPT=bin/enrol                               # an executable file in that commit
+DEVVM_ENROL_PARAMS=/home/me/.config/devvm/enrol-params     # optional: a file of name=value lines, no secret
+```
+
+`setup-dev` fetches exactly that commit on this workstation (into the pool's
+`definitions.git`), runs nothing of it here, and unpacks its tree in the VM at
+`/var/lib/devvm/enrolment/<commit>/`, owned by root and not writable by the VM's user;
+the parameter file goes unread to `/var/lib/devvm/enrolment/params`. Then it runs, as
+the VM's user, in that folder:
+
+```
+./bin/enrol --vm NAME --commit ID --checkout ~/REPOSITORY --upstream REMOTE [--params FILE] [--claude-token-stdin]
+```
+
+`--checkout` is where `create --from` clones the work repository in the VM (also when
+that clone failed), `--upstream` the remote given with `--from`. The enrolment's output
+is shown as printable ASCII, and its exit status is `setup-dev`'s. `setup-dev` may run
+again, at the same or another commit; the tree is then replaced. It stops before it
+fetches or sends anything when one of the first three lines is missing, when the commit
+is not a full id, or when the script is not an executable file of that commit.
+
+The Claude token is per machine and named on the command:
+
+```
+devvm -n agent-1 setup-dev --claude-token-file ~/tokens/agent-1     # mode 600
+```
+
+It goes to the enrolment on standard input, never as an argument (`--claude-token-stdin`
+tells it so); without the option the enrolment is run without it, and standard input is
+empty. A token file that others can read is refused (`chmod 600`). The file stays on this
+workstation, and `setup-dev` says so: removing it is yours. `DEVVM_CLAUDE_TOKEN_FILE`, the
+token shared by every VM, stops `setup-dev` on an agent machine wherever it is set: remove
+that line on a workstation for agent machines. `--claude-token-file` is for agent
+machines only.
+
 ## Development with Claude Code
 
 ```

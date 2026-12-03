@@ -354,6 +354,23 @@ DEVVM_SSH_FORWARD_AGENT=$(site_value DEVVM_SSH_FORWARD_AGENT 0)
 DEVVM_AGENT_ACCOUNT=$(site_value DEVVM_AGENT_ACCOUNT '')
 # create makes agent machines by default where this is 1 (d7, decision 8e)
 DEVVM_AGENT_DEFAULT=$(site_value DEVVM_AGENT_DEFAULT 0)
+# The site's enrolment, for setup-dev on an agent machine (Werkstatt's change
+# d7-6-enrolment-interface, row I1): site.env alone. Another value, from the environment
+# or a project's file, is not used; setup-dev says so (ENROL_IGNORED).
+ENROL_IGNORED=''
+for enrol_name in DEVVM_ENROL_REMOTE DEVVM_ENROL_COMMIT DEVVM_ENROL_SCRIPT DEVVM_ENROL_PARAMS; do
+    enrol_site=$(site_value "$enrol_name" '')
+    if [ "${!enrol_name-}" != "$enrol_site" ]; then
+        if grep -q "^declare -x $enrol_name=" <<< "$saved_env"; then enrol_from="the environment"
+        else enrol_from=${PROJECT_DIR:+$PROJECT_DIR/config.env}; fi
+        ENROL_IGNORED+="devvm ignored $enrol_name=${!enrol_name-} from ${enrol_from:-a project}: the enrolment's lines count from $SITE_ENV only"$'\n'
+    fi
+    printf -v "$enrol_name" '%s' "$enrol_site"
+done
+unset enrol_name enrol_site enrol_from
+# The shared token's line as site.env has it, whatever else set or unset it: setup-dev
+# stops on it for an agent machine (d7, decision 1)
+SITE_CLAUDE_TOKEN_FILE=$(site_value DEVVM_CLAUDE_TOKEN_FILE '')
 if [ -n "$REPO_ROOT" ]; then
     : "${DEVVM_VM_REPO:=$(repo_name)}"
     : "${DEVVM_VM_PREFIX:=$(default_prefix)}"
@@ -549,6 +566,9 @@ named after the branch, unless set with: $PROG use VM
                     the kaizen plugin (uellue/skills), its companions Matt Pocock's skills
                     and OpenSpec (with Node.js), and the tools for terminal screenshots
                     (xvfb, xterm, xdotool, imagemagick)
+  setup-dev [--claude-token-file FILE]
+                    on an agent machine instead: run the site's enrolment (DEVVM_ENROL_*
+                    in site.env) in the VM, with the Claude token in FILE if given
 
   For VMs created with DEVVM_SHARE_WORKSPACE=0:
   push [REF]        push REF (default: the branch checked out here) from the host
@@ -2496,8 +2516,133 @@ cmd_test() {
     vm_ssh "bash -lc $(printf %q "$cmd")"
 }
 
+# setup-dev on an agent machine: the site's enrolment through rows I1 to I9 of Werkstatt's
+# change d7-6-enrolment-interface, in place of guest/setup-dev.sh; no git identity, and a
+# Claude token only from --claude-token-file, on standard input (d7, decisions 1 to 3, 6).
+# Where the tree of the enrolment is unpacked in the VM (row I2)
+ENROL_DIR=/var/lib/devvm/enrolment
+setup_dev_agent() {   # TOKEN_FILE, may be empty
+    local token_file=$1 p v missing=() remote commit script params upstream repo mode rc=0
+    p=$(prog_for_vm)
+    # One token for every VM is not placed in an agent machine, wherever the line is set
+    if [ -n "${DEVVM_CLAUDE_TOKEN_FILE:-}$SITE_CLAUDE_TOKEN_FILE" ]; then
+        echo "$DEVVM_VM_NAME is an agent machine, and DEVVM_CLAUDE_TOKEN_FILE is set (in $(setting_origin DEVVM_CLAUDE_TOKEN_FILE)):" >&2
+        echo "one Claude token for every VM is not placed in an agent machine. Remove that line, and give" >&2
+        echo "this machine a token of its own: $p setup-dev --claude-token-file FILE. Nothing was sent." >&2
+        exit 1
+    fi
+    [ -z "$ENROL_IGNORED" ] || printf '%s' "$ENROL_IGNORED" | LC_ALL=C tr -c '\012\040-\176' '?' >&2
+    for v in DEVVM_ENROL_REMOTE DEVVM_ENROL_COMMIT DEVVM_ENROL_SCRIPT; do
+        [ -n "${!v}" ] || missing+=("$v")
+    done
+    if [ ${#missing[@]} -gt 0 ]; then
+        echo "$DEVVM_VM_NAME is an agent machine: setup-dev runs this site's enrolment in it, and $SITE_ENV" >&2
+        echo "does not name it: ${missing[*]} missing (README, \"Agent machines\"). Nothing was installed." >&2
+        exit 1
+    fi
+    remote=$DEVVM_ENROL_REMOTE commit=$DEVVM_ENROL_COMMIT script=$DEVVM_ENROL_SCRIPT params=$DEVVM_ENROL_PARAMS
+    if [[ ! $commit =~ ^[0-9a-f]{40}$ ]]; then
+        echo "DEVVM_ENROL_COMMIT in $SITE_ENV must be a full commit id, 40 hexadecimal digits in lower case," >&2
+        echo "not a branch, tag or short id: $(vm_text "$(fit "$commit")"). Nothing was fetched." >&2
+        exit 1
+    fi
+    if [[ ! $script =~ ^[A-Za-z0-9._+-]+(/[A-Za-z0-9._+-]+)*$ ]] || [[ /$script/ == */./* ]] || [[ /$script/ == */../* ]]; then
+        echo "DEVVM_ENROL_SCRIPT in $SITE_ENV must be a path inside the enrolment's tree, in letters, digits and . _ + - /: $(vm_text "$(fit "$script")")" >&2
+        exit 1
+    fi
+    check_remote DEVVM_ENROL_REMOTE "$remote"
+    if [ -n "$params" ] && ! as_user test -f "$params" -a -r "$params"; then
+        echo "Cannot read DEVVM_ENROL_PARAMS $params" >&2
+        exit 1
+    fi
+    if [ -n "$token_file" ]; then
+        as_user test -f "$token_file" -a -r "$token_file" || { echo "Cannot read the token file $token_file" >&2; exit 1; }
+        mode=$(stat -c %a "$token_file")
+        if [ $(( 8#$mode & 8#077 )) -ne 0 ]; then
+            echo "$token_file can be read by others (mode $mode): chmod 600 $token_file. Nothing was sent." >&2
+            exit 1
+        fi
+    fi
+    # Row I3: the remote and the checkout of create --from
+    if [ -z "$DEF_DIR" ] || [ -z "$(definition_field remote)" ] || [ -z "$DEVVM_VM_REPO" ]; then
+        echo "$DEVVM_VM_NAME has no stored definition ($DEVVM_POOL_DIR/$DEVVM_VM_NAME.definition) to name the remote it was made from; the enrolment needs it. Make the machine anew." >&2
+        exit 1
+    fi
+    upstream=$(definition_field remote) repo=$DEVVM_VM_REPO
+
+    # Row I2: exactly that commit, fetched on the workstation, where nothing of it runs
+    as_user mkdir -p "$DEVVM_POOL_DIR"
+    defs_lock
+    [ -f "$DEFS_GIT/HEAD" ] || as_user git init -q --bare "$DEFS_GIT"
+    if ! defs_git cat-file -e "$commit^{commit}" 2> /dev/null; then
+        echo "Fetching the enrolment $commit from $remote ..."
+        defs_net fetch -q --no-tags --no-write-fetch-head --depth=1 -- "$remote" "$commit:refs/devvm/enrolment/$commit" ||
+            { echo "Cannot fetch commit $commit from $remote (DEVVM_ENROL_REMOTE, DEVVM_ENROL_COMMIT)" >&2; exit 1; }
+    fi
+    defs_unlock
+    if [ "$(defs_git ls-tree --format='%(objectmode) %(objecttype)' "$commit" -- "$script")" != "100755 blob" ]; then
+        echo "DEVVM_ENROL_SCRIPT $script is not an executable file in commit $commit of $remote" >&2
+        exit 1
+    fi
+    local dir=$ENROL_DIR/$commit
+    # The tree, unpacked as root, not writable by the VM's user; a second call replaces it
+    # (rows I2, I7)
+    defs_git archive --format=tar "$commit" |
+        vm_ssh "sudo bash -c $(printf %q "set -eu
+            mkdir -p $(printf %q "$ENROL_DIR")
+            chmod 755 $(printf %q "$ENROL_DIR")
+            rm -rf -- $(printf %q "$dir.new")
+            mkdir -- $(printf %q "$dir.new")
+            tar -x --no-same-owner -C $(printf %q "$dir.new")
+            chown -R 0:0 -- $(printf %q "$dir.new")
+            chmod -R u+rwX,go+rX,go-w -- $(printf %q "$dir.new")
+            rm -rf -- $(printf %q "$dir")
+            mv -T -- $(printf %q "$dir.new") $(printf %q "$dir")")" ||
+        { echo "Cannot unpack the enrolment in $DEVVM_VM_NAME at $dir" >&2; exit 1; }
+    # The parameter file, copied unread; none left from an earlier call without one
+    if [ -n "$params" ]; then
+        as_user cat -- "$params" | vm_ssh "sudo bash -c $(printf %q "set -eu; umask 022
+            cat > $(printf %q "$ENROL_DIR/params.new"); mv -f -- $(printf %q "$ENROL_DIR/params.new") $(printf %q "$ENROL_DIR/params")")" ||
+            { echo "Cannot copy $params into $DEVVM_VM_NAME" >&2; exit 1; }
+    else
+        vm_ssh "sudo rm -f -- $(printf %q "$ENROL_DIR/params")" < /dev/null
+    fi
+    # Row I3, as the VM's user, in the tree's root; row I4: the token alone on standard
+    # input, never a terminal; row I5: the output as printable ASCII; row I6: its status
+    local call
+    call="cd $(printf %q "$dir") && ./$(printf %q "$script") --vm $(printf %q "$DEVVM_VM_NAME") --commit $commit"
+    call+=" --checkout ~/$(printf %q "$repo") --upstream $(printf %q "$upstream")"
+    [ -z "$params" ] || call+=" --params $(printf %q "$ENROL_DIR/params")"
+    echo "Running the enrolment $script of $commit in $DEVVM_VM_NAME"
+    if [ -n "$token_file" ]; then
+        call+=" --claude-token-stdin"
+        as_user cat -- "$token_file" | vm_ssh "$call" 2>&1 | LC_ALL=C sed -u $'s/[^\t -~]/?/g' || rc=$?
+        echo "The token file $token_file stays on this workstation; devvm does not remove it."
+    else
+        vm_ssh "$call" < /dev/null 2>&1 | LC_ALL=C sed -u $'s/[^\t -~]/?/g' || rc=$?
+    fi
+    [ "$rc" = 0 ] || { echo "The enrolment ended with status $rc" >&2; exit "$rc"; }
+}
+
 cmd_setup_dev() {
-    local name email
+    local name email token_file=''
+    while [ $# -gt 0 ]; do
+        case $1 in
+            --claude-token-file)
+                [ $# -ge 2 ] || { echo "--claude-token-file needs a file" >&2; exit 1; }
+                token_file=$2; shift 2 ;;
+            *) echo "Unknown option for setup-dev: $1 (it takes --claude-token-file FILE, for an agent machine)" >&2; exit 1 ;;
+        esac
+    done
+    require_vm
+    if vm_is_agent_machine "$DEVVM_VM_NAME"; then
+        setup_dev_agent "$token_file"
+        return
+    fi
+    if [ -n "$token_file" ]; then
+        echo "--claude-token-file is for agent machines; $DEVVM_VM_NAME takes the token named by DEVVM_CLAUDE_TOKEN_FILE (README, \"Development with Claude Code\")" >&2
+        exit 1
+    fi
     name=$(as_user git ${REPO_ROOT:+-C "$REPO_ROOT"} config user.name || true)
     email=$(as_user git ${REPO_ROOT:+-C "$REPO_ROOT"} config user.email || true)
     if [ -z "${DEVVM_CLAUDE_TOKEN_FILE:-}" ]; then
@@ -2545,7 +2690,7 @@ case "${1:-}" in
           require_vm; cmd_push "$@" ;;
     fetch) no_args fetch "${@:2}"; require_vm; cmd_fetch ;;
     test) shift; cmd_test "$@" ;;
-    setup-dev) no_args setup-dev "${@:2}"; require_vm; cmd_setup_dev ;;
+    setup-dev) shift; cmd_setup_dev "$@" ;;
     -h|--help|help) usage ;;
     "") usage; exit 1 ;;
     *)

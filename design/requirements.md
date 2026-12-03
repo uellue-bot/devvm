@@ -87,6 +87,12 @@ free to do all of that, while its mistakes must not hit the host [README].
   kaizen recommends, Matt Pocock's skills and OpenSpec, without an opt-out ("let's push
   it on people a bit unless they complain") [owner, 2026-11-06]. The token exists
   because "logging in to claude over and over again was annoying". [be74a09, fab53b7, #1, S]
+  On an agent machine (F14) `setup-dev` instead runs the enrolment that the site names in
+  `site.env`, at a full commit id, through a fixed interface, with no git identity and
+  no installs of its own; the Claude token is the machine's own, named on the command,
+  on standard input; the shared token's line stops it. [uellue-bot/devvm#7; the principal
+  in Werkstatt's `openspec/stage-3-answers.md`, answers 1 ("Yes!") and 54; Werkstatt's
+  changes d7-6-enrolment-interface and d7-devvm-agent-machine, decisions 1 to 3, 6]
 - **F12 Installation and update** from a git clone, without root, also from one checked out at a tag or commit.
   [c071b47; uellue-bot/devvm#10, trial of 2026-12-01]
 - **F13 Lifecycle**: list, status, start, stop (both wait until done), destroy, and
