@@ -1854,9 +1854,19 @@ cp_out() {   # PATH (in the VM) DEST
         name=$(cp_source_name "$src")
     fi
     # The destination as typed must not be a link: an earlier copy from the VM can have
-    # left it, and a copy through it would write wherever it leads [d5, decision 4c]
-    base=${dest%/}
+    # left it, and a copy through it would write wherever it leads [d5, decision 4c].
+    # Every trailing / and /. goes first: x/d// and x/d/. lead through the link x/d too.
+    base=$dest
+    while :; do
+        case $base in
+            */) base=${base%/} ;;
+            */.) base=${base%/.} ;;
+            *) break ;;
+        esac
+    done
     [ -n "$base" ] || base=/
+    # From here on, DEST is the path without them; a trailing / still means a folder
+    [ "$base" = "$dest" ] || [ "$base" = / ] || dest=$base/
     if [ -L "$base" ]; then
         echo "$PROG cp: stopped: $base is a link; cp writes nothing through a link in the destination, and nothing was written." >&2
         echo "If you mean the folder it leads to, type that folder: $(vm_text "$(readlink -f -- "$base" || true)")" >&2

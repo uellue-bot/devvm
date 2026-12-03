@@ -337,8 +337,12 @@ a device), or if a place it would write to is a link that already lies in the
 destination: an earlier copy out of the VM can have left a link such as
 `./x/d -> ../elsewhere`, and the next `devvm cp :out/. ./x` would otherwise write
 through it. A link from the VM replaces a link of the same name and is not followed. A
-destination that is itself a link stops `cp` too; type the folder it leads to if you
-mean that one. Names from the VM are printed with printable ASCII only.
+destination that is itself a link stops `cp` too, however it is typed (`x/d`, `x/d/`,
+`x/d/.`); type the folder it leads to if you mean that one. The parts of the destination
+before its last are yours and are followed, links included: with `x/d` a link,
+`devvm cp :out/. x/d/sub` writes where `x/d` leads, also when an earlier copy out of the
+VM left that link. So look at a folder an earlier copy filled before you type a path
+through it. Names from the VM are printed with printable ASCII only.
 
 Try it: `devvm ssh 'mkdir ~/out && ln -s ../elsewhere ~/out/d'`, then
 `devvm cp :out ./x` copies the link. Then

@@ -320,8 +320,9 @@ rules of `docker cp` (F14) [OpenSpec change d5-copy of uellue-bot/werkstatt].
   nothing, if: tar failed or warned (a leading `/` or a `..` in a member's name); the
   folder holds anything but the one entry asked for; an entry is not a regular file, a
   folder or a link (a FIFO would make the next recursive read of its folder hang); DEST
-  as typed is itself a link (an earlier copy can have left it there; the message names
-  the folder it leads to); or a place where a file or folder would be written is a link
+  as typed is itself a link, after every trailing `/` and `/.` is removed (an earlier
+  copy can have left it there; the message names the folder it leads to; `x/d//` and
+  `x/d/.` wrote through such a link before, review of 2026-12-03); or a place where a file or folder would be written is a link
   already lying in the destination (`find ENTRY ! -type l`, each path tested with
   `[ -L ]`; a folder comes before what is in it, so a link at any depth is met first).
   Only then `cp -a --remove-destination -T` merges the entry in: a link from the VM
@@ -345,7 +346,9 @@ rules of `docker cp` (F14) [OpenSpec change d5-copy of uellue-bot/werkstatt].
 - **Not guarded**: what the copied files are and what opens them later; a destination
   that the VM itself can change between the check and the merge, through a folder it
   shares with the host (the README says not to copy out of a VM into a folder that VM
-  shares); size and time: a VM can send as much as the disk takes (open question 8).
+  shares); size and time: a VM can send as much as the disk takes (open question 8); a
+  link in a part of DEST before the last, which is the person's and is followed, even
+  one an earlier copy left (the README says so; `tests/unit/cp.sh` holds the case).
 
 ## Project configuration (`.devvm/`)
 

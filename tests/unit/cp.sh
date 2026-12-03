@@ -439,12 +439,22 @@ test_out_the_destination_is_a_link_to_a_folder() {
     victim
     ln -s "$TMP/outside" x
     mkdir "$TMP/vm/out"; echo f > "$TMP/vm/out/f"
-    for dest in ./x ./x/; do
+    for dest in ./x ./x/ ./x// ./x/. ./x/./ ./x/.//.; do
         assert_fails cmd_cp :out/. "$dest"
-        assert_contains "$(cat "$TMP/out")" "./x is a link"
+        assert_contains "$(cat "$TMP/out")" "stopped: ./x is a link"
         assert_contains "$(cat "$TMP/out")" "If you mean the folder it leads to, type that folder: $TMP/outside"
     done
     victim_unchanged
+}
+
+# A link in a part of DEST before the last is the person's own and is followed, also
+# one an earlier copy left there (the README says so)
+test_out_a_link_higher_up_in_the_destination_is_followed() {
+    . "$DEVVM"; stub_vm
+    mkdir -p x "$TMP/outside/sub" "$TMP/vm/out"; ln -s "$TMP/outside" x/d
+    echo f > "$TMP/vm/out/f"
+    cmd_cp :out/. x/d/sub
+    assert_eq "$(cat "$TMP/outside/sub/f")" f
 }
 
 test_out_an_honest_merge() {
