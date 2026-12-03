@@ -155,6 +155,11 @@ Main settings: `VM_PREFIX` (default `<main repository name>-`), `VM_NAME`, `VCPU
 - All connections use `UserKnownHostsFile=<pool>/<name>.known_hosts`,
   `HostKeyAlias=<name>`, `StrictHostKeyChecking=yes`: verified from the first
   connection and independent of the DHCP address. [README]
+- The private key beside `DEVVM_SSH_PUBKEY_FILE` (the same path without `.pub`), when it
+  exists, is passed with `-i` to every connection, also git's. Without it, ssh offers
+  only the keys of `~/.ssh` and of an agent, so a key elsewhere would fail with
+  "Permission denied"; `wait` and `start` then say where ssh looked.
+  [uellue-bot/devvm#10, trial of 2026-12-01]
 - The address comes from libvirt's DHCP lease.
 - `vm_run SCRIPT ARGS` sends a local script as an argument of `bash -c`, not on stdin:
   a command in it that reads stdin (`docker compose exec` without `-T`) would swallow

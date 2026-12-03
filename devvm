@@ -298,6 +298,14 @@ BASE_DIR=$DEVVM_POOL_DIR/base
 HOSTKEY=$DEVVM_POOL_DIR/$DEVVM_VM_NAME.hostkey
 KNOWN_HOSTS=$DEVVM_POOL_DIR/$DEVVM_VM_NAME.known_hosts
 SSH_OPTS="-o UserKnownHostsFile=$KNOWN_HOSTS -o HostKeyAlias=$DEVVM_VM_NAME -o StrictHostKeyChecking=yes"
+# ssh offers only the keys of ~/.ssh and of an agent unless told: name the private key
+# that lies beside the public one, wherever it is (setup refuses whitespace in the path)
+SSH_KEY=${DEVVM_SSH_PUBKEY_FILE%.pub}
+if [ "$SSH_KEY" != "$DEVVM_SSH_PUBKEY_FILE" ] && [ -f "$SSH_KEY" ]; then
+    SSH_OPTS="$SSH_OPTS -i $SSH_KEY"
+else
+    SSH_KEY=
+fi
 
 # Project commands: .devvm/commands.sh defines project_cmd_<name> functions (with -
 # in <name> written as _) and may append lines to PROJECT_USAGE
@@ -975,7 +983,12 @@ probe_ssh() {   # TRIES
             *"Host key verification failed"*|*"REMOTE HOST IDENTIFICATION"*)
                 echo "$err" >&2; return 2 ;;   # not a timing problem, retrying will not help
             *"Permission denied"*)
-                echo "SSH is up, but the key cannot be used without interaction (passphrase?)." >&2
+                if [ -n "$SSH_KEY" ]; then
+                    echo "SSH is up, but the key cannot be used without interaction (passphrase?)." >&2
+                else
+                    echo "SSH is up, but ssh finds no private key for $DEVVM_SSH_PUBKEY_FILE: it looks beside" >&2
+                    echo "it for ${DEVVM_SSH_PUBKEY_FILE%.pub}, and otherwise only in ~/.ssh and in ssh-agent." >&2
+                fi
                 echo interactive; return ;;
         esac
         if [ "$(virsh domstate "$DEVVM_VM_NAME")" = "shut off" ]; then

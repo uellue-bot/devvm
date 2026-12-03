@@ -53,7 +53,9 @@ environment. They are read in this order, later ones win:
    packages)
 2. `~/.config/devvm/site.env` of the invoking user, for all projects:
    `DEVVM_POOL_DIR` for images and disks, `DEVVM_SSH_PUBKEY_FILE`, the key that may
-   log in, and the site's limits (below). Create it once: `devvm setup`
+   log in (devvm uses the private key beside it, the same path without `.pub`; if that
+   is missing, the key must be in `~/.ssh` or in ssh-agent), and the site's limits
+   (below). Create it once: `devvm setup`
 3. `.devvm/config.env` of the project, if present
 4. the environment, per command: `DEVVM_RAM_MB=32768 devvm create`. Under `sudo`, pass
    them after `sudo`: `sudo DEVVM_RAM_MB=32768 devvm create`.
