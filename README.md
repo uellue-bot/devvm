@@ -361,7 +361,11 @@ What `cp` does not check: what the copied files are. A copy out of a VM is data 
 wrote; mind where you put it and what opens or runs it there (a script, a git hook in
 `.git/`, a `.devvm/` folder). Do not copy out of a VM into a folder that VM shares
 (`DEVVM_MOUNTS`, the shared checkout): the VM can change it between the check and the
-copy. `cp` sets no limit on size or time: a VM can send as much as the disk takes.
+copy. `cp` sets no limit on size or time: only the free space of the disk bounds a copy,
+and a VM can send as much as that disk takes, twice for a while (the new folder and the
+destination). A file from a VM can also claim any size: a stream of 10 KB can leave a
+sparse file of 1 TB apparent size, which takes little space until something reads or
+copies it in full.
 
 ## Development with Claude Code
 

@@ -359,7 +359,9 @@ rules of `docker cp` (F14) [OpenSpec change d5-copy of uellue-bot/werkstatt].
 - **Not guarded**: what the copied files are and what opens them later; a destination
   that the VM itself can change between the check and the merge, through a folder it
   shares with the host (the README says not to copy out of a VM into a folder that VM
-  shares); size and time: a VM can send as much as the disk takes (open question 8); a
+  shares); size and time: a VM can send as much as the disk takes, and a sparse file of
+  any apparent size (10 KB of stream gave 1 TB, review of 2026-12-03); the README says
+  so, and no bound is built (open question 8); a
   link in a part of DEST before the last, which is the person's and is followed, even
   one an earlier copy left (the README says so; `tests/unit/cp.sh` holds the case).
 
