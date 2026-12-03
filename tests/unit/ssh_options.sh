@@ -174,6 +174,19 @@ EOF
     assert_eq "$(wc -l < "$TMP/probes")" 1 "probes of ssh -G"
 }
 
+# An answer holds for the arguments it was asked with, not for the address alone
+test_different_arguments_for_one_address_are_probed_each() {
+    . "$DEVVM"
+    stub_connection
+    cat > "$TMP/bin/ssh" <<'EOF'
+#!/bin/bash
+case " $* " in *" -G "*) echo probe >> "$TMP/probes"; printf 'forwardagent no\nforwardx11 no\npermitlocalcommand no\n' ;; *) echo connected ;; esac
+EOF
+    vm_ssh -o ConnectTimeout=5 true > /dev/null
+    vm_ssh -L 8080:localhost:8080 true > /dev/null
+    assert_eq "$(wc -l < "$TMP/probes")" 2 "probes of ssh -G"
+}
+
 test_dash_a_is_refused_by_default_and_the_message_says_how_to_allow_it() {
     . "$DEVVM"
     stub_connection
