@@ -64,6 +64,77 @@ test_failed_create_leaves_no_disk_and_can_be_repeated() {
     [ -e "$DISK" ] || fail "disk $DISK of a VM that was made is gone"
 }
 
+# NEW_DISK from the environment is not devvm's: a failure before the disk is made must
+# not delete what it names
+test_create_does_not_delete_a_disk_named_in_the_environment() {
+    : > "$TMP/precious.qcow2"
+    export NEW_DISK=$TMP/precious.qcow2
+    . "$DEVVM"
+    stub_create
+    render() { echo "render failed" >&2; return 1; }
+    create_fails
+    [ -e "$TMP/precious.qcow2" ] || fail "create deleted the file NEW_DISK named: $(cat "$TMP/out")"
+}
+
+# virt-install defined the VM and was then interrupted or failed: the disk is its
+test_create_keeps_the_disk_of_a_vm_that_exists() {
+    . "$DEVVM"
+    stub_create
+    DEFINED=$TMP/defined
+    virsh() {
+        case "$1" in
+            dominfo) [ -e "$DEFINED" ] ;;
+            net-info) echo "Active: yes" ;;
+        esac
+    }
+    virt-install() { : > "$DEFINED"; return 1; }
+    create_fails
+    [ -e "$DISK" ] || fail "create deleted the disk of a VM that exists"
+}
+
+# grep -q exits at the first match; under pipefail a virsh that is still writing then
+# fails the pipeline, and the active network looked inactive (seen with real libvirt)
+test_create_finds_an_active_network_when_virsh_writes_on() {
+    . "$DEVVM"
+    stub_create
+    virsh() {
+        case "$1" in
+            dominfo) return 1 ;;
+            net-info) echo "Active:         yes"; seq 1 200000 ;;
+            net-start) echo "error: network is already active" >&2; return 1 ;;
+        esac
+    }
+    out=$(set -o pipefail; cmd_create --no-wait 2>&1) || fail "create failed: $out"
+}
+
+# A network that is active although net-info did not say so is no failure
+test_create_goes_on_when_net_start_says_already_active() {
+    . "$DEVVM"
+    stub_create
+    virsh() {
+        case "$1" in
+            dominfo) return 1 ;;
+            net-info) echo "no idea" ;;
+            net-start) echo "error: Requested operation is not valid: network is already active" >&2; return 1 ;;
+        esac
+    }
+    out=$(cmd_create --no-wait 2>&1) || fail "create failed: $out"
+}
+
+# libvirt's output is translated in other locales
+test_create_finds_an_active_network_in_any_locale() {
+    . "$DEVVM"
+    stub_create
+    virsh() {
+        case "$1" in
+            dominfo) return 1 ;;
+            net-info) if [ "${LC_ALL:-}" = C ]; then echo "Active:         yes"; else echo "Aktiv:          ja"; fi ;;
+            net-start) echo "error: network is already active" >&2; return 1 ;;
+        esac
+    }
+    out=$(cmd_create --no-wait 2>&1) || fail "create failed: $out"
+}
+
 # The commands a hint names address the VM the user addressed: with -n or from the
 # environment they say -n NAME, as the VM of this checkout would not be the one
 test_create_hint_names_the_vm_given_with_n() {
@@ -97,6 +168,13 @@ test_setup_dev_hint_names_the_vm_given_with_n() {
     out=$(cmd_setup_dev)
     assert_contains "$out" "Next: $PROG -n other ssh"
     assert_contains "$out" "$PROG -n other snapshot dev, and later $PROG -n other reset dev"
+}
+
+test_create_with_n_after_the_command_says_where_n_goes() {
+    . "$DEVVM"
+    stub_create
+    assert_fails cmd_create -n other
+    assert_contains "$(cat "$TMP/out")" "goes before the command: $PROG -n other create"
 }
 
 run_tests
