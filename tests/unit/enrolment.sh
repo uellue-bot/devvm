@@ -462,6 +462,46 @@ test_options_are_checked_as_the_lines_are() {
     assert_contains "$(cat "$TMP/out")" "--enrol-commit needs"
 }
 
+# The form of the remote is checked before anything is fetched, from an option and from the
+# stored values alike (a mutant that survived the review of w1)
+test_the_remotes_form_is_checked_from_an_option_and_the_stored_values() {
+    make_enrolment
+    stored_vm
+    load
+    local remote
+    for remote in "http://example.org/x" "ext::sh -c touch% $TMP/x" "-oProxyCommand=x"; do
+        enrol_options
+        setup_dev "${ENROL_OPTS[@]}" --enrol-remote "$remote"
+        [ "$RC" -ne 0 ] || fail "setup-dev went on with $remote"
+        assert_contains "$(cat "$TMP/out")" "--enrol-remote takes https://HOST/PATH"
+        [ ! -e "$TMP/pool/definitions.git" ] || fail "something was fetched with $remote"
+    done
+    printf '%s\n' "remote=http://example.org/x" "commit=$COMMIT" "script=bin/enrol" "params=" \
+        > "$TMP/pool/$VM.definition/enrolment"
+    setup_dev
+    [ "$RC" -ne 0 ] || fail "setup-dev went on with the stored remote"
+    assert_contains "$(cat "$TMP/out")" "DEVVM_ENROL_REMOTE as stored for $VM"
+    [ ! -e "$TMP/pool/definitions.git" ] || fail "something was fetched with the stored remote"
+}
+
+# A relative --enrol-params is stored as an absolute path, so that a later setup-dev from
+# another folder finds it (a mutant that survived the review of w1)
+test_a_relative_parameter_file_is_stored_absolute() {
+    make_enrolment
+    stored_vm
+    load
+    enrol_options
+    mkdir -p "$TMP/here"
+    cp "$TMP/params" "$TMP/here/params"
+    (cd "$TMP/here" && setup_dev --enrol-remote "$TMP/enrol.git" --enrol-commit "$COMMIT" \
+        --enrol-script bin/enrol --enrol-params params; echo "$RC" > "$TMP/rc")
+    assert_eq "$(cat "$TMP/rc")" 0 "setup-dev: $(cat "$TMP/out")"
+    assert_contains "$(cat "$TMP/pool/$VM.definition/enrolment")" "params=$TMP/here/params"
+    setup_dev
+    assert_eq "$RC" 0 "the later setup-dev from another folder: $(cat "$TMP/out")"
+    cmp "$ENROL_DIR/params" "$TMP/here/params" || fail "the parameter file differs"
+}
+
 test_a_value_with_a_line_break_is_refused() {
     make_enrolment
     stored_vm
