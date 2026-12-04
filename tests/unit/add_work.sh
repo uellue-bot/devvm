@@ -159,6 +159,37 @@ test_a_failed_clone_is_recorded_and_can_be_tried_again() {
     assert_not_contains "$(source_file)" "added=$TMP/remotes/lib - no"
 }
 
+# Mutants that survived the review of w2: a stored line is checked again; a clone that worked
+# is not tried again
+test_a_stored_line_out_of_form_stops() {
+    stored_vm
+    load
+    for line in 'added=ext::sh%20-c%20x - yes' 'added=/tmp/lib - maybe' 'added=/tmp/lib -x yes'; do
+        stored_vm
+        echo "$line" >> "$TMP/pool/$VM.definition/source"
+        if out=$(cmd_status 2>&1); then fail "status took: $line"; fi
+        assert_contains "$out" "not in its form"
+        add_work "$(make_remote "r$RANDOM")"
+        [ "$RC" != 0 ] || fail "add-work took: $line"
+        assert_contains "$(cat "$TMP/out")" "not in its form"
+    done
+    [ ! -e "$TMP/vm-commands" ] || fail "something ran in the VM: $(cat "$TMP/vm-commands")"
+}
+
+test_a_clone_that_worked_is_not_tried_again() {
+    stored_vm
+    lib=$(make_remote lib)
+    load
+    add_work "$lib"
+    assert_eq "$RC" 0 "add-work: $(cat "$TMP/out")"
+    : > "$TMP/vm-commands"
+    add_work "$lib"
+    [ "$RC" != 0 ] || fail "the same repository was taken again"
+    assert_contains "$(cat "$TMP/out")" "already has a checkout ~/lib"
+    assert_eq "$(cat "$TMP/vm-commands")" "" "commands in the VM"
+    assert_contains "$(source_file)" "added=$lib - yes"
+}
+
 # Review of w2, finding 4: a retried clone keeps its place, so that Werkstatt's rules_<n> still match
 test_a_retried_clone_keeps_its_place() {
     stored_vm
