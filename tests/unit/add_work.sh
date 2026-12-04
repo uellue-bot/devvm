@@ -159,6 +159,22 @@ test_a_failed_clone_is_recorded_and_can_be_tried_again() {
     assert_not_contains "$(source_file)" "added=$TMP/remotes/lib - no"
 }
 
+# Review of w2, finding 4: a retried clone keeps its place, so that Werkstatt's rules_<n> still match
+test_a_retried_clone_keeps_its_place() {
+    stored_vm
+    load
+    add_work "$TMP/remotes/lib"
+    [ "$RC" != 0 ] || fail "a clone of nothing passed"
+    crawler=$(make_remote crawler)
+    add_work "$crawler"
+    assert_eq "$RC" 0 "add-work: $(cat "$TMP/out")"
+    make_remote lib > /dev/null
+    add_work "$TMP/remotes/lib"
+    assert_eq "$RC" 0 "the second add-work: $(cat "$TMP/out")"
+    assert_eq "$(sed -n 's/^added=//p' "$TMP/pool/$VM.definition/source")" "$TMP/remotes/lib - yes
+$crawler - yes"
+}
+
 # D5: setup-dev's call gets one pair per repository, the definition's first
 test_setup_dev_passes_a_pair_per_repository() {
     stored_vm

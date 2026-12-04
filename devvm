@@ -1958,9 +1958,14 @@ cmd_add_work() {
     said=$(vm_ssh "GIT_TERMINAL_PROMPT=0 GIT_SSH_COMMAND='ssh -o BatchMode=yes' $clone" 2>&1 |
         head -c 65536 | LC_ALL=C tr -c '\011\012\040-\176' '?') || rc=$?
     [ -z "$said" ] || printf '%s\n' "$said"
-    # The line of an earlier failed clone of this remote is replaced, the others kept
-    if ! { grep -v -x -F -e "added=$retry" "$DEF_DIR/source" || true; } | as_user tee "$DEF_DIR/source.new" > /dev/null ||
-        ! echo "added=$remote ${branch:--} $([ "$rc" = 0 ] && echo yes || echo no)" | as_user tee -a "$DEF_DIR/source.new" > /dev/null ||
+    # The line of an earlier failed clone of this remote is replaced where it stands, so that the
+    # order of the repositories stays (Werkstatt's rules_<n> count on it); a new one is appended
+    local line
+    line="added=$remote ${branch:--} $([ "$rc" = 0 ] && echo yes || echo no)"
+    if ! OLD=${retry:+added=$retry} NEW=$line awk '
+            ENVIRON["OLD"] != "" && $0 == ENVIRON["OLD"] && !done { print ENVIRON["NEW"]; done = 1; next }
+            { print }
+            END { if (!done) print ENVIRON["NEW"] }' "$DEF_DIR/source" | as_user tee "$DEF_DIR/source.new" > /dev/null ||
         ! as_user mv -f -- "$DEF_DIR/source.new" "$DEF_DIR/source"; then
         echo "Cannot record ~/$name in $DEF_DIR/source" >&2
         exit 1

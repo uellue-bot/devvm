@@ -294,7 +294,9 @@ decision its source; the principal's answers 74 and 76 there]
   `create` does (`git clone [-b B] -- REMOTE ~/<name>`, no prompt, no forwarded agent,
   output as printable ASCII). It appends `added=<remote> <branch or -> <yes|no>` to the
   definition's `source` (replaced whole through a new file); the line of a failed clone
-  is replaced when the same remote is added again. `status` prints a line `Added:` per
+  is replaced where it stands when the same remote is added again, so the order of the
+  repositories, which the enrolment's pairs and Werkstatt's `rules_<n>` follow, stays (review of
+  w2, finding 4). `status` prints a line `Added:` per
   such line after `Workspace:`. Each line is checked again in those forms where it is
   read. Nothing of the added repository's `.devvm/` is read.
 
