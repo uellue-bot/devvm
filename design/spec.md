@@ -259,6 +259,12 @@ takes precedence, since it predates the built-in command.
   token, since OpenSpec's telemetry is on by default (owner, 2026-11-06). No
   `openspec init`: that adds files to a project and is the project's decision.
   [owner, 2026-11-06]
+- `~/.local/bin` and `~/bin` on the `PATH` from the top of `.bashrc`, before the
+  installs, with a guard against a second copy, as Fedora's `.bashrc` does it. Why:
+  Debian's `~/.profile` adds `~/.local/bin` only in login shells and only if it exists at
+  login, so `devvm ssh CMD`, and shells started from a login before `setup-dev`, did not
+  find the tools installed there [#13]. A plain `bash -c` started from an
+  environment without these folders on the `PATH` still lacks them. [owner, 2026-12-07]
 - No opt-out for kaizen and its companions, although they are third-party and add a
   download of about 30 MB: the owner's own recommendation, "let's push it on people a
   bit unless they complain", "I like more people using it". An opt-out comes when

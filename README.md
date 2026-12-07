@@ -120,7 +120,7 @@ By default (`DEVVM_SHARE_WORKSPACE=1`), `create` shares the checkout of the curr
 directory with the VM, read-write, at `DEVVM_WORKSPACE_ROOT/<folder name>`
 (`/workspaces/...`). `devvm ssh` starts there, and so does `devvm ssh CMD`, unless the
 arguments begin with an ssh option (`devvm ssh -L ...`). `devvm ssh CMD` is no login
-shell, so it runs without `~/.local/bin` on the `PATH`. The VM user has the uid and gid of the
+shell, so it has `~/.local/bin` on the `PATH` only after `setup-dev`. The VM user has the uid and gid of the
 host user, so files keep their owner on both sides; files that containers create as
 root or other users keep those owners on the host, as with Docker on the host. Commits
 made in the VM are commits in the host repository, and `push`/`fetch` are not needed.
@@ -288,6 +288,9 @@ user scope; its `code-review` skill shares the name of Claude Code's built-in
 [OpenSpec](https://github.com/Fission-AI/OpenSpec) (`openspec`, from npm), with
 Node.js 22 LTS from nodejs.org (checksum verified) in `~/.local`, since Debian's is too
 old. OpenSpec's telemetry is turned off with `OPENSPEC_TELEMETRY=0` in `~/.bashrc`.
+`setup-dev` also puts `~/.local/bin` and `~/bin` on the `PATH` in `~/.bashrc`, so that
+every shell finds these tools, including `devvm ssh CMD` and shells started before
+`setup-dev` created `~/.local/bin` (Debian adds it only at login, if it exists then).
 `setup-dev` does not run `openspec init` in your project. Log in on the first start of
 `claude` in the VM; that login is stored in the VM only. Claude's commits appear in the
 worktree on the host right away; review them there and push upstream from the host.
@@ -338,7 +341,7 @@ the run.
 
 `DEVVM_TEST_COMMAND` is a shell command; it runs in the checkout in the VM, in a login
 shell, so the `PATH` is that of an interactive `devvm ssh` (e.g. with `~/.local/bin`
-from provisioning), unlike `devvm ssh CMD`. `devvm test` exits with the command's status, for use in scripts and CI.
+from provisioning), unlike `devvm ssh CMD` before `setup-dev`. `devvm test` exits with the command's status, for use in scripts and CI.
 
 With a shared checkout, the tests see the working tree of the host, uncommitted changes
 included. In a VM created with `DEVVM_SHARE_WORKSPACE=0`, `devvm test` first pushes the
