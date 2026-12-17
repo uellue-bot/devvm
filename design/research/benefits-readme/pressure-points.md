@@ -18,6 +18,10 @@ Written by the session from `ranking.md` (computed by `rank.py` from the two bli
 
 **Doubted, left out, worth knowing for a draft:** S090 (rated 9 and 9: "a machine of its own for Docker Compose") was doubted by both, because Docker inside holds only for VMs while its scope said "all"; S178 "the host was never touched" does not hold with a shared checkout; S064 the `libvirt` group is close to root.
 
+## The person's decision
+
+`[stand-in]`, step 6, answer 10: "Take the wider cut of 17. Three points are too few to shape a whole README." The pressure points for a draft are therefore the three above and the 14 tied at 6, grouped by desire in the text; S054 and S197 count as one safety argument. Before a draft, S054's scope needs a fix: `devvm ssh -A` forwards the agent into an ordinary machine where `site.env` sets `DEVVM_SSH_FORWARD_AGENT=1` (inventory 8), so "on any devvm connection" holds for agent machines and for sites without that opt-in.
+
 ## Coverage against the areas' weights
 
 | Area (inventory) | Weight: introducing change, last change | Pressure point | Below the cut |
