@@ -42,3 +42,11 @@ Version check: `python3 scripts/version.py benefits 40fbe4cc` printed `kaizen 0.
   - **7** old users of the devvm in the data management system repository? `[stand-in]`: unknown; shorten the section, do not delete; the person's call.
   - **8** a desire cared about most? `[stand-in]`: safety of the host and other work ("I don't hesitate to try things"), then control, then time saving; wary of "simplicity".
 - Unclear in the skill: it asks for a reader per variant and area, which gives a fine list (16 here); the stand-in found it too fine and grouped it into four. The skill does not say whether the writers and raters get the fine list or the groups (F6; decided: both, the groups as an "Answers" section of `stakeholders.md`). Question 8 (a desire the person cares about) is not one of step 4's questions in the skill; step 7 relies on it ("a desire the person cares about that scored low") but no step asks it (F7; decided: asked in step 4).
+
+### Step 5, statements (15:10 to 15:16, about 6 minutes)
+
+- Done by two blind writers with `brief-writer.md`, one Fable and one Opus (which wrote `statements-a.md` and which `statements-b.md` is in `key-writers.md`): 153 and 154 statements. Fable about 100k tokens, Opus about 96k tokens; together about $1.65.
+- Merged by the session with `merge.py` (seed 20261217) into `statements.md`, S001 to S307, shuffled; the key was kept in the session's scratch folder until the ratings were in.
+- Both writers wrote statements for items only specified or proposed (three each), marked; both skipped the limitations. Neither wrote for UP (users of the old devvm). One writer trimmed its own 170 to 153 by its own judgment of weakness, a pre-rating the skill does not ask for.
+- Unclear in the skill: "Merge them into one wording" can mean one table or rewriting every statement into a common style so the raters cannot tell writers apart; rewriting 307 statements was judged too costly, so the merge is one table with the writers' own words (F8). The two writers' styles differ visibly ("A first visitor achieves …" against "The first visitor achieves …"), which lets a rater tell them apart.
+- The writer brief names no product statement: writers get the inventory and stakeholders only, so the variants come in through each row's scope; that worked (every statement on a narrower scope names it).
