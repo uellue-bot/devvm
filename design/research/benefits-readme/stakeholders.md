@@ -32,3 +32,13 @@ Put to `[stand-in]` in one round; answers in `field-test.md`, step 4, and below 
 - **6** Containers and `--gpu` came from Werkstatt's agent machines (uellue-bot/werkstatt#108). Are there other readers you made them for, for example GPU work in the institute? (Read: 05370d4, werkstatt#107, #108.)
 - **7** Are there still users of the old devvm in the data management system repository, or can "Upgrading …" go? (Read: README; nothing else mentions such users.)
 - **8** Of the desires a README could address (safety of the host, time saving, control, reliability, independence, …), is there one you care about most, or a reason people should use devvm that you think the README misses? (Read: `references/desires.md` of the kaizen plugin.)
+
+## Answers
+
+`[stand-in]`, in substance (full answers in `field-test.md`, step 4):
+
+- **4** Today mainly the owner and the agents in Werkstatt; the README should also work for colleagues at the institute who need disposable VMs; developers anywhere on GitHub come third. Group the readers as: **developer** (with or without an agent: Dev, DevA, TR, TFC, LL, GI, CT), **the person directing agents** (PR, HO), **agents in agent machines** (AIM, AP, EN), and **contributors** (DD). The first visitor (FV) stays, as a colleague or a GitHub visitor deciding whether to read on.
+- **5** The requirements hold: Ubuntu 22.04 as a host is covered only by unit tests in a container; the README's "supported" is too strong (a README bug).
+- **6** No other known users of containers and `--gpu`; describe GPU as "also works", not as a main benefit.
+- **7** Unknown whether old users remain; shorten the section, do not delete it; open question for the person.
+- **8** Most: the host and other work stay safe, so one does not hesitate to try things. Then control (a machine per branch or agent, which can be reset). Then time saving. Wary of "simplicity": devvm is not simple to set up.
