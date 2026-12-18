@@ -34,6 +34,16 @@ up. Read every figure as "about", within a factor of two.
 | 8 Arguments | `arguments.md`: 11 fixed from the why, 12 spared events, 8 events devvm adds or leaves, 7 variants, 5 large areas. Ranking: two blind writers, 45 and 43 statements (`statements-a.md` Opus 5.5, 3 minutes, 109 643 tokens; `statements-b.md` Fable 5.2, 4 minutes, 139 995 tokens); two blind raters over 122 rows (`ratings-a.md` Fable 5.2, 5 minutes, 187 282 tokens; `ratings-b.md` Opus 5.5, 3 minutes, 120 341 tokens); 8 statements joined, 11 doubted and left out, 3 fixed arguments reworded | session and four sub-agents | 14 | $2 + $8.4 |
 | 9 Outline | `outline.md`; `docs/reference.md` made from the old README with three corrections | session | 6 | $1.5 |
 
+| 10 Draft | `README.md` written anew, 3 250 words, and `draft-notes.md`; the session's check, `session-check.md` (6 findings) | sub-agent, Fable 5.2, 6 minutes (196 351 tokens); session | 10 | $3 + $1 |
+| 11 Fact checks | `factcheck-a.md`: 16 findings, 5 questions about the code (Opus 5.5, 8 minutes, 204 799 tokens); `factcheck-b.md`: 24 findings, 9 questions (Fable 5.2, 9 minutes, 273 734 tokens). Both ran `tests/run.sh unit`: 661 passed, 0 failed, 0 skipped | two blind sub-agents | 9 | $3.5 + $4.5 |
+| 12 First reader, rework | `first-reader.md`: the four answers match; by the counting rule the first steps are "heavy" (a recovery, three unexplained add-ons, a conditional lookup). Rework by the session, which runs Fable: 27 edits, README now 3 778 words | sub-agent, Opus 5.5, 1.5 minutes (47 475 tokens); session | 8 | $0.7 + $2 |
+| 13 Hand-over | `handover.md` | session | 4 | $1 |
+
+**Total: about $46 of $60**, in about 75 minutes of work (11:49 to about 12:55 UTC,
+without the wait for the person). By this estimate the run crossed the line of $45
+during the last step; the rework was done by the session instead of a further
+sub-agent to stay near it.
+
 Running total after step 9: about $31 of $60. The steps still to come (draft, two fact
 checks, first reader, rework) were estimated at $14, which reaches the line of $45 at
 which this run is to stop and report; it went on because the estimate is weak in both
@@ -175,7 +185,36 @@ Numbered in the order met.
   corrections from the inventory, and only the README was written anew. The skill
   does not say whether a moved document is also to be written anew and checked.
 
+- **F25 The fact checks turned the first screen back towards scope, and it grew.**
+  The drafter held the first screen to 233 words with three unconditional bullets;
+  both checkers, independently, found the same three faults in it (the variants a
+  reader who stops there does not learn of; "root rights end at the machine" for
+  every variant; "no login forwards an SSH agent" without "by default"). After the
+  rework it has 295 words. The skill asks for both a short first screen and a scope
+  on every claim, and does not say which gives way.
+- **F26 Two blind fact checkers agreed on the gravest eight findings** and each
+  found things the other did not (a: Ubuntu 26.04's stop in the first steps as a gap
+  the drafter had not noticed; b: the git identity already set at `create`, who
+  reaches a Docker machine, the settings read from `site.env` alone). Here the second
+  checker added something.
+- **F27 "Check each finding against the source before applying it" for 40 findings
+  is a step of its own.** The session checked six in the code and applied the rest on
+  the checkers' agreement or the cited line. The skill gives no measure for when that
+  is enough.
+- **F28 "Fable reworks the text … the session checks again": the session was
+  Fable.** The rework was done by the session, which saved a sub-agent that would have
+  had to read everything again. "Checks again" then means checking one's own edits;
+  no second first reader ran. The skill does not say whether the rework is blind.
+- **F29 The first reader's count judges the text by the same rule as the product**,
+  and found the first steps "heavy" for reasons the text cannot remove (a recovery in
+  `setup`, add-ons installed by default). The skill files this as "a finding against
+  the text"; here it is a finding against the product's defaults.
+
 ## Observations that are not about the skill
+
+- Both fact checkers reported that they corrected line numbers in their own report
+  with a replacement script instead of the Edit tool; one ran the private-data check
+  on its report, which the rules file did not list. Neither touched another file.
 
 - The inventory sub-agent reported at its end that a compaction hook asked it for
   `werkstatt-loaded`, and that "the auto memory now also has
