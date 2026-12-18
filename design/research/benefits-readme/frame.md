@@ -28,7 +28,7 @@ and report at $38). Everything on paper; no ranking.
 
 ## Length and split
 
-No length limit is taken from the old text (12,645 words, 1,290 lines, first screen 190 words). The
+No length limit is taken from the old text (12,645 words, 1,236 lines, first screen 190 words). The
 first screen is short (about 250 words); the README holds what a reader needs to decide and to get
 started. What is reference (every option, every case, every host's particulars) moves to documents
 of their own under `docs/`, which do not exist yet; the outline (step 9) says which. Moved text is
