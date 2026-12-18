@@ -39,7 +39,8 @@ How it is built:
   `docker.io/rockylinux/rockylinux:9`), or an OCI image reference of a Debian, Ubuntu or
   Rocky image (`--image docker.io/library/debian:13`) is used as it is; a cloud image's
   URL is for VMs only. devvm builds the machine's image on it with
-  `container/Containerfile` (openssh-server, sudo, cloud-init, tini, iproute2,
+  `container/Containerfile` (openssh-server, sudo, cloud-init, tini or on Rocky 10
+  catatonit, iproute2,
   ca-certificates, curl, xz, and on Debian and Ubuntu lsb-release;
   cloud-init set to leave the network and the package sources to the image),
   once per version of that file and base, as `localhost/devvm-<name>:<hash>` (e.g.
