@@ -8,7 +8,8 @@ reach, and without becoming an expert in virtual machines or containers first.
 
 By default a machine shares the checkout (the repository's working folder), writable, and
 no other folder of the workstation; what is shared stays in its reach. It can also share
-nothing, or be made from a Git remote as an agent machine, which holds nothing of its user.
+nothing, or be made from a Git remote as an agent machine: one for an agent that works
+under an account of its own, which holds nothing of its user.
 
 It is for people who let a coding agent work directly on their Linux workstation and have
 become uneasy about it. It asks no more of them than git, a shell and an ssh key.
@@ -139,8 +140,9 @@ myproject-main is ready, with snapshot "clean" to return to. Next, depending on 
 
 `devvm setup-dev` installs more than Claude Code unless told otherwise: also the kaizen
 plugin, Matt Pocock's skills, OpenSpec with Node.js, and tools for terminal screenshots.
-`devvm setup-dev --parts git,claude` installs only the git identity and Claude Code. You log
-in to Claude at its first start in the machine.
+`devvm setup-dev --parts git,claude` installs only the git identity and Claude Code.
+`devvm ssh` logs in, in the checkout, which the machine has at `/workspaces/<folder>`. You
+log in to Claude at its first start there.
 
 ```
 devvm ls         # every machine on this host; * marks this checkout's

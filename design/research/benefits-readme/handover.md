@@ -69,6 +69,17 @@ Questions about the product that the run met (none is changed in the code; none 
   libvirt/KVM development VMs": `devvm:2`, `CLAUDE.md`, and the repository's description on
   GitHub (not read in this run).
 
+- **22** The first steps add the user to the group `libvirt`; the README does not say what
+  that membership grants on the host (the old one said it of the group `docker` only).
+  The first reader asked; no source in the repository answers.
+
+The first reader (an agent given only the first screen, as your colleague) said: it is "a
+command that makes a separate VM (or container) for one git repository. A coding agent
+works inside it, and the machine shares my checkout and nothing else of my workstation";
+that it is for them; that without it they would keep running the agent as themselves and
+watch it, and "would not build the machine by hand"; and that they would go on to "A first
+machine". They would have stopped at the agent-machine question of `devvm setup` (12).
+
 A debrief of this run can be had with `/kaizen:debrief`.
 
 ## For agents
