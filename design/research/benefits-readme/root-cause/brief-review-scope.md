@@ -1,0 +1,12 @@
+Review a change to the kaizen plugin's skill `benefits` (skill text for agents, plus an eval case). You did not write it. Read only: change nothing, commit nothing, check out nothing; read with `git -C /home/dev/skills diff 1fa1351 a14ee3e` and `git -C /home/dev/skills show a14ee3e:<path>`. Context: the repository's `CLAUDE.md`, `CODING_STANDARDS.md`, `design/requirements.md` (the topic of the benefits skill), `GLOSSARY.md`.
+
+Why it was made: in a field test the skill wrote a README that described a product with three variants (backends) as if it had one, the most persuasive. Every sentence was true; the text was not. The cause: the skill selects the strongest arguments and builds the text from them, but nothing first fixed what the product is as a whole and for which part each claim holds; and it took the product's shape from an old README and a stakeholder list that an agent had written and nobody had reviewed, ranking them above the code. The change adds a product statement derived from code, help, tests and history; a scope per inventory row and pressure point; an order of authority among sources with their provenance; readers derived from a change's records; one question round only for what the material leaves open; and several smaller findings from the field tests. The principal's requirements: the skill must "work well on pretty much any repo we throw it at", derive from the material first and ask the person only where that fails.
+
+The questions:
+- Does the text achieve that, for a session that reads only the skill and its references: would it have produced a product statement naming all variants, and scoped claims, on a repository like the one described? Where could it still fail the same way?
+- Can a session follow it: contradictions, steps that cannot be done as written (e.g. reading history and records in a repository without issues), costs it hides, what it asks of a person it never shows them?
+- Does it still serve the small path (a pull request description) cheaply?
+- The eval case: does it test what it claims, and can it fail? (It passed 3 of 3 on the old text in one run.)
+- Anything else wrong: wording, terms against the glossary, word limits, the lint change.
+
+Report as your final message, under 35 lines: each finding with file:line, what goes wrong, severity (blocking / should fix / minor), how sure you are. Then tokens and minutes, if known.

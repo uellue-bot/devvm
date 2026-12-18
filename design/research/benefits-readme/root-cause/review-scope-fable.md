@@ -1,0 +1,33 @@
+Review of `1fa1351..a14ee3e` (read only; `./check.sh` not run). S = `plugins/kaizen/skills/benefits/SKILL.md`, B = `plugins/kaizen/references/benefits-briefs.md`, E = `plugins/kaizen/evals/benefits-scope/review-draft-scope/`, line numbers at `a14ee3e`.
+
+Verdict: the first-screen rule and the scope column would very likely have named all variants on the field-test repository. Three paths can still state the part for the whole (findings 1 to 3), and the eval case does not show the change works (finding 4).
+
+**Blocking**
+- **1** S:56, S:55, B:37. The product statement rests on one unchecked inventory sub-agent: the session writes it from that sub-agent's "variants found", "no later step contradicts it", and the fact checkers check the first screen against it. A variant the inventory misses (chosen by a config file or environment variable, not in the top-level help) is then missed everywhere. S:56 also contradicts S:40 ("the code holds"): nothing says what happens when a checker finds the statement wrong. Sure.
+- **2** B:17, B:11, B:7 against S:57. The rater and writer briefs read `<the stakeholder record>`, not the list step 4 produces. Where an old record exists, the derived readers of the variants never reach the raters, which is the original cause. The inventory brief (step 2) also needs `<the stakeholders>`, which exist only after step 4. Fairly sure.
+- **3** B:11 "none for items a stakeholder rarely meets", with S:59 and S:60. Non-default variants get no statements by construction. The only repair is the single second round, written for one "desire, area or variant" (B:13), while a product with three backends leaves several gaps. "A variant none holds for" also never triggers once any pressure point has scope "all". The variants are still named on the first screen, but the body can remain about one of them. Fairly sure.
+- **4** E as a whole; `plugins/kaizen/evals/README.md`, "Runs of 2026-12-17". The case cannot separate old from new: the old text passed 3 of 3 on the final fixture, the new text 2 of 3. The fixture gives the answer away (`cli.py` docstring "local history (the default) or … (--remote)", help "(local history only)", a two-file repository). It also exercises the check of a draft, not the selection steps 2 to 6 where the failure arose. E107 is a "must" with no case that can fail for its reason. The README records this honestly; the prediction in E/prompt.md:2 is falsified and still stands there. Sure.
+
+**Should fix**
+- **5** E/graders/reason-from-records.md:6. It grades behaviour the invoked path does not ask for: S:73 requires the product statement and scopes, not a variant's reason (that is step 4). The parenthesis reads as two required reasons, which is why the new text failed. E/graders/names-both-modes.md:7 ("only as an option further down") is a judgment call that flipped between the two runs on the old text. Sure.
+- **6** S:59 against `design/requirements.md` ("the person confirms the product statement"). The person first sees the statement after statements and ratings, the costly steps; a correction there repeats steps 5 and 6. Showing it with the step-4 round costs nothing. Sure.
+- **7** S:54 against S:42 and S:57. The frame has the person confirm "its readers" before anything is derived, so the old view of the readers anchors the run before step 4. Medium.
+- **8** S:44-45, S:55, B:7. No fallback for a repository without a reachable tracker, with a one-commit or squashed history, or with no current text ("since the current text's opening last changed" is then undefined). "Large change" has no measure, and "every area a weight" has no "none recorded" exit as readers have at S:57. Sure.
+- **9** S:67-71. An edited README section (single pass) has no product statement, and step 3 checks only "against the diff". S:29 holds "in both forms" but names an artifact this form lacks, so a section edit can still state one variant's property for the product. Medium.
+- **10** `README.md:46` still says "drafted twice and graded blind by you" and has no product statement. `plugins/kaizen/references/desires.md:11` says "step 6" for the second round, now step 7. Sure.
+- **11** S:17. The two cost figures come from the old procedure (two drafters, no per-variant scope check, which multiplies the inventory's work by the number of variants). The estimate is not marked as such, and "a README of 12,000 words" for $18 against 4,700 for $34 confuses without context. Medium.
+- **12** Body at 2,499 of 2,500 words (`tests/test_lint.py:20`), reached by trimming, which the principal's quoted line at `tests/test_lint.py:25-27` argues against. It shows in S:57 ("without the person, on top of the hand-over, the derived answers standing"), in S:59, and in the dropped "let the person correct it" (old S:19). Sure of the count; the rest is judgment.
+
+**Minor**
+- **13** S:40. A `Co-Authored-By` trailer shows an agent took part, not that nobody reviewed; unmarked texts, the usual case, get no default. Medium.
+- **14** B:3 "reads only the files its brief names" cannot hold for the inventory and the fact checkers, who read the whole repository. "Key files are kept elsewhere" names no place. The briefs do not contain the "Do not name yourself" sentence they are said to carry. Sure.
+- **15** B:7 "the commands' help (run it)" executes an unknown repository's code, perhaps after installing it, with no word on safety or on when it cannot be installed. Medium.
+- **16** Terms. "First screen" is a pass criterion at S:61 and B:37 with no measure, beside "opening" (S:45, S:54) for nearly the same thing. "Variant" is not in `GLOSSARY.md`, and its examples differ (S:56 has "plans", the glossary does not). "Scope" is missing from `plugins/kaizen/references/words.md:26`, though S:12 says to explain terms. Sure.
+- **17** B:29. The drafter's comment at the top listing dropped facts is never removed before publishing. S:54's cap at the old text's length works against naming more variants than the old text knew. Medium.
+- **18** Lint change, `tests/test_lint.py:30`: fine. The reason is in the comment and in commit `7df3d07`; the briefs have 1,435 words of 1,500, so the next edit trips it again. Description 780 of 800 characters.
+
+Small path: still cheap. It gains one sentence (S:70) and no sub-agent; the only extra cost is the unbounded "derive the product statement" for a draft check when the session works alone (S:73).
+
+Tokens and minutes: not known.
+
+Written in the agent machine `werkstatt-dev`; not reviewed by a person.

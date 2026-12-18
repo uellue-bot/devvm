@@ -1,0 +1,1 @@
+- 313 (2026-12-17): "313 yes let's test it! I think it makes sense, logically -- see that README and \"the thing\" it describes have a good correspondence in both directions. Nothing added to the README, but also nothing missing."
