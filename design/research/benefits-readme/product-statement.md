@@ -2,7 +2,19 @@
 
 By the session (Fable 5.2), 2026-12-18, from the code and the help; written before the session saw the sub-agent's list of variants (`variants.md`), compared with it below. To be confirmed by the owner in the round of step 6. Not rated.
 
-## What devvm is
+## The statement after the round
+
+The owner's answers (`answer-1.md`, by a stand-in; `why.md`, A10 to A14) confirmed the facts and said what the sentence is for. **This section holds over the sentences 1 to 6 below wherever they differ**; the variants table and "What devvm is not" stand.
+
+> devvm is a command-line tool that gets an isolated machine up for working on a git repository with a coding agent, with the least fuss: one command makes the machine, a second puts Claude Code and its tools into it, and the same few commands start, stop, snapshot, reset, list and remove machines by names one can read. By default the machine is a libvirt/KVM virtual machine with Debian 13 and Docker, one per branch or worktree, with the checkout shared into it; with one option it is a Podman or Docker container instead, which can use the computer's NVIDIA GPUs. It is for people who work with coding agents and are not virtualisation or container experts.
+
+Sources per clause: "gets an isolated machine up … with a coding agent … least fuss": A10 (`[answered]` `[stand-in]`), "a dedicated tool for getting the isolated environment up to work on some repo, have Claude, and the least amount of fuss"; one command makes the machine: `./devvm --help`, "create", `devvm:4408`; a second puts Claude Code in: `./devvm --help`, "setup-dev", `devvm:6471`, `guest/setup-dev.sh`; the life-cycle commands and names: `./devvm --help` (`start`, `stop`, `snapshot`, `reset`, `ls`, `destroy`), inventory areas C, F, G; the default: `defaults.env:33,49,56,67`; container and GPU: `devvm:3893`, `4107-4131`; for whom: A12.
+
+Scopes that the text must carry: snapshots and `reset` hold for VMs only; `--gpu` for containers only; `setup-dev` installs Claude Code in an ordinary machine and runs the site's enrolment in an agent machine; "isolated" depends on the variant: a shared checkout is within the machine's reach, and a container shares the computer's kernel ("What devvm is not").
+
+Not in the statement, because nobody's words carry it: when to share the checkout, when to push and fetch, when to take an agent machine (open, on top of the hand-over).
+
+## What devvm is, as first derived from the code
 
 1. devvm is a command-line tool, one Bash script, that makes a Linux machine for the git checkout it is run in, on the developer's own Linux computer, and manages that machine from then on. [`devvm` (6595 lines of Bash); `./devvm --help`: "All commands act on the VM of this checkout"]
 2. One command, `devvm create`, makes the machine ready to log in to: it downloads and verifies a system image, creates and starts the machine, shares the checkout into it, waits until the set-up inside has finished and takes a snapshot named "clean". [`./devvm --help`, "create"; `cmd_create`, `devvm:4408`]

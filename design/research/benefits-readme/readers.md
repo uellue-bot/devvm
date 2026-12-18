@@ -50,4 +50,19 @@ Marked "not on record": no text describes this reader; when unsure, less knowled
 
 ## After the round
 
-(Filled in after the owner's answers.)
+The answers (`answer-1.md`, by a stand-in for the owner; `why.md`, A12 and A13) correct the first reader. **This section holds over the table and the profile above**; the walker, the drafter and the first reader get the profile below.
+
+**R2, the reader who lives in the before**, `[answered]` `[stand-in]`: "a colleague who works with agents, in principle, got uncomfortable after realizing what could happen, but is also not ready to become a containerization and virtualization expert. So the agent comes first, not services and Docker tests. I'd not assume much Docker knowledge either: novice users." They run a coding agent directly on their workstation today ("bare metal"). Others the first screen must reach: "pretty much everyone at the institute who would otherwise run bare metal agents."
+
+The profile, counted against in steps 7 and 12 (`[answered]` `[stand-in]` where quoted, otherwise `[assumed]`, taking less):
+
+- **Knows:** git as a user (clone, branch, commit, push); a shell well enough to follow commands from a text; a coding agent such as Claude Code in an editor or a terminal; installing packages with `sudo apt install` when told the line. Has an SSH key or can make one when told how.
+- **Has:** a Linux workstation, possibly shared with colleagues, or a remote Linux computer reached through a shell; administrator rights are not certain (A14: "people without special groups or root privileges"); a project in a git repository.
+- **Has never:** set up a virtual machine with libvirt (at most clicked through a graphical manager once); used `virsh`, `virt-install` or cloud-init; written a devcontainer configuration; shared a folder into a virtual machine; taken a snapshot; cleaned up containers by their ids.
+- **Knows little of:** Docker (may have run `docker compose up` from a project's instructions).
+- **Does not know the words:** libvirt, KVM, cloud-init, cloud image, qcow2, virtiofs, storage pool, NAT network, rootless container, backend (in this sense), snapshot (of a machine) is guessable.
+- **What they want after ten minutes** (A13): "a working VM where they can go ham with Claude."
+
+**R4** (developer with a coding agent in the machine) is the same person as R2 once they use devvm. **R3, R5, R6** (branches in parallel, test runs, a fixed commit) remain readers of the body and of the reference documents, not of the first screen: "the agent comes first, not services and Docker tests." **R10** now has first-hand words (A14): someone who wants "to go easy on RAM", to use the host's GPU and keep sharing it, or has no "special groups or root privileges".
+
+Not answered: who reads about the unshared machine and the agent machine, and when one takes them (`why.md`, "The variants"). The `[record]` readers R6 and R8 stand.
