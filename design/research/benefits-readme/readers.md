@@ -12,7 +12,9 @@ list. Markers as in `why.md`.
 | Id | Reader | What they come for | Variant or area | Marker and source |
 |---|---|---|---|---|
 | R1 | **The first visitor.** Opened the repository from a link and has not decided to read on. | Whether this concerns them, in the first screen. | all | `[derived]` the README is the repository's front page |
-| R2 | **The reader who lives in the before.** A developer on a Linux workstation who runs their project's services and tests on the workstation itself or in a devcontainer, or lets a coding agent work there. | A machine for one checkout that they can break and get back. | libvirt VM (the default), shared checkout | `[derived]` from the requirements' "Demand"; profile below, not on record |
+| R2 | **The reader who lives in the before.** "A colleague who works with agents, in principle, got uncomfortable after realizing what could happen, but is not ready to become a containerization and virtualization expert." They run a coding agent on the workstation itself, in their editor, or in a devcontainer. | "A working VM where you can go ham with Claude in no time", from the link and the instructions alone. | libvirt VM (the default), shared checkout, `setup-dev` | `[answered] [stand-in]` answers 3, 4 and 7; replaces the session's derived reader |
+| R2b | The same colleague without special groups or root rights on their host. | Whether they can use it at all: "that's what the containers are for". | container backends | `[answered] [stand-in]` answer 3 |
+| R2c | A developer who runs their project's services and tests on the workstation or in a devcontainer and needs more than a container gives (Docker Compose, system settings). | A machine for one checkout that they can break and get back. | libvirt VM | `[record]` requirements, "Demand"; the session's first R2, kept as a reader, no longer the one who knows least |
 | R3 | Developer with several branches, each in a worktree with a machine of its own; also one who keeps a machine for months. | Which machine belongs to which checkout; keeping one across branches. | names, `use`, `save` | `[record]` requirements, rows 1 and 5 ("user, 2026-11-04") |
 | R4 | Developer with a coding agent in the machine (Claude Code with `sudo` and Docker), who reviews its commits on the host. | What the agent can reach; `setup-dev`. | ordinary machine, `setup-dev` | `[record]` requirements, row 2; `[answered]` commit 1b229a0, "where Claude can go ham" |
 | R5 | Test runner: a person, a script or CI. | A known state, the exit status. | `test`, snapshots; libvirt only | `[record]` requirements, row 3 |
@@ -27,17 +29,27 @@ list. Markers as in `why.md`.
 
 ## The profile of R2, the reader who lives in the before
 
-Not on record: the session's reading, to be corrected by the person in step 6.
+Corrected in step 6. The session had proposed a developer who knows git, ssh and
+Docker; the answer (3, `[stand-in]`): "No, that's not the one who knows least", and
+"it should pass a hallway test without needing to read up on virtualization on Linux,
+and without being an IT systems engineer". What they know in detail is still the
+session's reading of that answer, marked where it is.
 
-- **Knows:** git, branches and worktrees; a shell and `ssh` with a key; Docker and
-  Docker Compose as a user; what a virtual machine is; perhaps a devcontainer in an
-  editor.
-- **Has:** a Linux x86_64 workstation where they may use `sudo`; a project in a git
-  checkout.
-- **Has never:** made a libvirt VM from a cloud image; written cloud-init user data;
-  used `virsh` or `virt-install`; heard of virtiofs, a storage pool or a backing file;
-  set up SSH host key checking for a machine they made themselves; thought about what
-  root in a guest can leave in a shared folder.
+- **Knows:** git as a user (clone, branch, commit, push); a shell well enough to paste
+  and run commands and read their output; a coding agent such as Claude Code, in an
+  editor or a terminal; that a virtual machine is a computer inside the computer
+  `[answered] [stand-in]` (3, 4). That they have an SSH key and have used `ssh`:
+  `[assumed]`.
+- **Has:** a Linux workstation, or a Linux host they reach through a shell; a project
+  in a git checkout; an unease about what the agent can reach `[answered] [stand-in]`
+  (3, 6). Whether they may use `sudo` there: not always (3: "people without special
+  groups or root privileges").
+- **Has never, and does not want to learn first:** libvirt, KVM, `virsh`,
+  `virt-install` or virt-manager; a cloud image, cloud-init, a storage pool, virtiofs;
+  how to reach into a VM and get files in and out; Docker beyond running a container;
+  Podman; what "rootless", a "backend", a "guest" or a "snapshot" of a machine is
+  `[answered] [stand-in]` for the first group (3, 6), `[assumed]` for the single
+  terms.
 
 ## Variants and large areas without a reader on record
 

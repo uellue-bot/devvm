@@ -8,10 +8,26 @@ rated; when a later step finds it wrong against the code, it is corrected here.
 
 ## What devvm is
 
-**devvm is a command-line tool that gives a git checkout a machine of its own on a
-Linux workstation: by default a KVM virtual machine, or a Podman or Docker container,
-made with one command, with the checkout shared into it and none of the workstation's
-credentials.**
+**devvm is a command-line tool that sets up a working machine for a git checkout with
+one command and manages it by name from then on: a KVM virtual machine by default, or
+a Podman or Docker container, with the project's dependencies installed, the checkout
+shared into it, Claude Code added by a second command, and, by default, none of the
+workstation's credentials in it.**
+
+Corrected after the round with the person (step 6, answer 1, `[stand-in]`). The
+sentence put to them was: "devvm is a command-line tool that gives a git checkout a
+machine of its own on a Linux workstation: by default a KVM virtual machine, or a
+Podman or Docker container, made with one command, with the checkout shared into it
+and none of the workstation's credentials." The answer: the facts are right; "none of
+the workstation's credentials" holds by default only; and "it reads like a machine
+only": what was wanted is "\"some VM that works\", my repo and its dependencies,
+Claude, and tools to manage the VM life cycle". The new sentence names the four, each
+from the code: the working machine (`create` waits until the first-boot setup and the
+project's provisioning are done, I-CRE-1), the dependencies (`DEVVM_PACKAGES` and
+`.devvm/provision.sh`, I-CRE-11, PROJ), Claude Code (`setup-dev`, I-DEV-1; on an agent
+machine the site's enrolment instead, I-AGT-6), and the commands for the machine's
+life (`ls`, `status`, `start`, `stop`, `save`, `snapshot`, `reset`, `destroy`, LIFE
+and SNAP).
 [`help`: "All commands act on the VM of this checkout", `create … --backend
 libvirt|podman|docker`; `defaults.env:33` (libvirt), `defaults.env:67` (shared
 checkout); credentials: inventory rows I-SSH-2 (`devvm:1417-1421`, no agent, X11 or
