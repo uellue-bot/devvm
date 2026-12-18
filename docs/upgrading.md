@@ -1,4 +1,4 @@
-## Upgrading from the version in the data management system repository
+# Upgrading from the version in the data management system repository
 
 devvm started in the data management system ("modama") repository. Since then:
 

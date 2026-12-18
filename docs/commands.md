@@ -1,4 +1,4 @@
-## Usage
+# Usage
 
 ```
 devvm ls          # every machine on this host; * marks the one of this checkout
@@ -22,7 +22,8 @@ Snapshots: `devvm snapshot NAME` creates one (default name "clean"; an existing 
 refused), `snapshot -u NAME` brings an existing one up to the VM's current state,
 `snapshot -l` lists them with their creation time, `snapshot -d NAME...` deletes
 them. `devvm ls` shows the snapshot names per VM. Where QEMU cannot take a live
-snapshot of a VM with a shared folder (Ubuntu 24.04, see "Prerequisites"), `snapshot`
+snapshot of a VM with a shared folder (Ubuntu 24.04, see
+[Prerequisites](installation.md#prerequisites)), `snapshot`
 refuses, with the commands to take it while the VM is off (`stop`, `snapshot NAME`,
 `start`); `create` then leaves the VM without "clean" and says so.
 
@@ -34,9 +35,8 @@ size in libvirt's directory on the host (`/var/lib/libvirt/qemu/save`); `reset`
 discards it. `start` also continues a paused VM (`virsh suspend`, or libvirt pausing
 it, for instance on a full disk). The words are libvirt's: its `suspend` pauses in RAM.
 `status` shows state, IP, size, workspace and snapshots (`-v` adds libvirt's details).
-`devvm --help` prints the commands; outside a git repository it fails with "Not in a
-git repository, no default VM: pass -n VM" (a known defect), and `devvm -n VM --help`
-works anywhere. Commands that take no arguments refuse them, and
+`devvm --help` prints the commands, also outside a git repository. Commands that take no
+arguments refuse them, and
 commands on a VM that does not exist say so.
 
 `reset` also sets the VM's clock, which otherwise resumes at the time of the snapshot.

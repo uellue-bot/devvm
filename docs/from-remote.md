@@ -1,4 +1,4 @@
-## A VM from a remote
+# A VM from a remote
 
 `create --from` makes a VM from a Git remote, without a checkout on this workstation.
 The VM gets its name with `-n`, and clones its work repository itself:

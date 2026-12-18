@@ -1,4 +1,4 @@
-## Development with Claude Code
+# Development with Claude Code
 
 ```
 git worktree add -b my-feature ../myproject-my-feature

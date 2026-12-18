@@ -1,11 +1,12 @@
-## Shared folders
+# Shared folders
 
 By default (`DEVVM_SHARE_WORKSPACE=1`), `create` shares the checkout of the current
 directory with the VM, read-write, at `DEVVM_WORKSPACE_ROOT/<folder name>`
 (`/workspaces/...`). `devvm ssh` starts there, and so does `devvm ssh CMD`, unless the
 arguments begin with an ssh option (`devvm ssh -L ...`). `devvm ssh CMD` is no login
 shell, so it has `~/.local/bin` on the `PATH` only after `setup-dev` (in an ordinary VM;
-for an agent machine see "Agent machines"). The VM user has the uid and gid of the
+for an agent machine see [Agent machines](agent-machines.md)). The VM user has the uid
+and gid of the
 host user, so files keep their owner on both sides; files that containers create as
 root or other users keep those owners on the host, as with Docker on the host. Commits
 made in the VM are commits in the host repository, and `push`/`fetch` are not needed.
@@ -64,7 +65,8 @@ which its id mapping (`--translate-uid`) rules out. Put what needs them on a vol
 (`memoryBacking` memfd); live snapshots and `reset` work as without shares, given a
 recent virtiofsd and QEMU: with older ones (Ubuntu 24.04's) QEMU refuses a live snapshot
 of a VM with a share ("vhost-user backend lacks VHOST_USER_PROTOCOL_F_LOG_SHMFD"), and
-devvm refuses it, with the commands to take it while the VM is off (see "Usage"). Debian 13, Ubuntu 26.04 and
+devvm refuses it, with the commands to take it while the VM is off (see
+[Usage](commands.md)). Debian 13, Ubuntu 26.04 and
 Rocky 9 take them live.
 
 With shared folders, the VM protects the host system, not the shared files: a
@@ -84,7 +86,8 @@ later, as the user who runs them:
 
 Code that runs in the VM, an agent that was misled or a bad dependency, can thus reach
 the host through the checkout. For such work use a VM without a shared checkout
-(`DEVVM_SHARE_WORKSPACE=0`, see "Without a shared checkout: push and fetch"), or read
+(`DEVVM_SHARE_WORKSPACE=0`, see
+[Without a shared checkout: push and fetch](push-fetch.md)), or read
 what changed in these files before you run anything on the host.
 
 **Shared folders are served as you.** devvm starts one `virtiofsd` per shared folder

@@ -1,4 +1,4 @@
-## Without a shared checkout: push and fetch
+# Without a shared checkout: push and fetch
 
 A VM created with `DEVVM_SHARE_WORKSPACE=0` shares no folders with the host (unless
 `DEVVM_MOUNTS` lists some), for instance a test VM on a fixed commit. The host
@@ -45,7 +45,8 @@ line; change it to `no` or limit it to other hosts. `devvm ssh -X`, `-Y` and
 `-A` are refused; to allow `-A` on this workstation, add the line
 `DEVVM_SSH_FORWARD_AGENT=1` to `~/.config/devvm/site.env` (a project's `config.env` or
 the environment do not count). `devvm ssh -A` then forwards, with a warning; a plain
-`devvm ssh` still does not, and an agent machine (below) never gets one. Port forwardings (`-L`, `-R`, and such lines in your
+`devvm ssh` still does not, and an agent machine (see
+[Agent machines](agent-machines.md)) never gets one. Port forwardings (`-L`, `-R`, and such lines in your
 `~/.ssh/config`) are left as they are: a `RemoteForward` there still gives a VM a way
 to a port of your workstation, and forwarding a Unix socket
 (`devvm ssh -R /tmp/a.sock:$SSH_AUTH_SOCK`) does what `-A` does and is not refused, so

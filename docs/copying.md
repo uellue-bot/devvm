@@ -1,4 +1,4 @@
-## Copying files
+# Copying files
 
 `devvm cp` copies one file or folder out of a VM or into it, as `docker cp` does, over
 the same verified SSH connection as every other command:

@@ -1,11 +1,11 @@
-## Machines in containers
+# Machines in containers
 
 `devvm create --backend podman` or `--backend docker` (or `DEVVM_BACKEND` in `site.env`,
 the project's `config.env` or the environment) makes the machine a container instead of
 a VM. The backend is fixed when the machine is made: every later command finds it from
 the machine itself. Afterwards the machine is used as a VM is: `ssh`, `cp`, `push`,
-`fetch`, `wait`, `setup-dev`, `add-work`, `use`, `start`, `stop`, `destroy`, and
-`test --no-reset`. `devvm ls` lists the VMs and containers in one table, with the
+`fetch`, `wait`, `status`, `ip`, `setup-dev`, `add-work`, `use`, `start`, `stop`,
+`destroy`, and `test --no-reset`. `devvm ls` lists the VMs and containers in one table, with the
 column `BACKEND`:
 
 ```
@@ -39,7 +39,8 @@ How it is built:
   `docker.io/rockylinux/rockylinux:9`), or an OCI image reference of a Debian, Ubuntu or
   Rocky image (`--image docker.io/library/debian:13`) is used as it is; a cloud image's
   URL is for VMs only. devvm builds the machine's image on it with
-  `container/Containerfile` (openssh-server, sudo, cloud-init, tini, iproute2, curl, xz;
+  `container/Containerfile` (openssh-server, sudo, cloud-init, tini, iproute2,
+  ca-certificates, curl, xz, and on Debian and Ubuntu lsb-release;
   cloud-init set to leave the network and the package sources to the image),
   once per version of that file and base, as `localhost/devvm-<name>:<hash>` (e.g.
   `localhost/devvm-rocky-9:<hash>`, or `localhost/devvm-oci:<hash>` for a reference), with
@@ -150,5 +151,5 @@ that listens on all interfaces or on the address of one of its networks (libvirt
 bridge, for example), but not one that listens on `127.0.0.1` only. It also reaches
 the ports of Docker machines (above) and of libvirt's VMs, as the host does. Inside, the host's LAN
 address is the machine's own. (Tried with Podman 5.4.2 on Debian 13, 2026-12-12.) See
-[Agent machines](#agent-machines) for what this means for an agent's machine.
+[Agent machines](agent-machines.md) for what this means for an agent's machine.
 

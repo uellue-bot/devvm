@@ -24,6 +24,9 @@
     `sudo iptables -I DOCKER-USER -o virbr0 -m conntrack --ctstate RELATED,ESTABLISHED -j ACCEPT`
     (Docker's documentation, docs.docker.com/engine/network/firewall-iptables/,
     "Allow forwarding between host interfaces", read 2026-12-12).
+- `curl` and `python3` on the host: `create` downloads the base image with `curl`, and
+  `prune` reads the backing file of each VM disk with `python3`. devvm does not check
+  for them, and its hints do not name them.
 - Membership in the `libvirt` group, so that `devvm` needs no `sudo`:
   `sudo usermod -aG libvirt $USER`, then log in again. `devvm setup` and every
   command that uses libvirt check both and print what is missing in the order to fix
@@ -34,7 +37,7 @@
   command that starts it. Running `devvm` with `sudo` works as well; files and SSH then
   still belong to the invoking user.
 - For machines in containers instead (optional, see
-  [Machines in containers](#machines-in-containers)): rootless Podman
+  [Machines in containers](containers.md)): rootless Podman
   (`apt install podman`, with entries for your user in `/etc/subuid` and `/etc/subgid`),
   or Docker (`apt install docker.io`, and membership in the group `docker`, which is as
   good as root on the host). On a host with only Podman or Docker, libvirt is not needed:

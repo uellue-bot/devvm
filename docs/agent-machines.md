@@ -1,4 +1,4 @@
-## Agent machines
+# Agent machines
 
 An agent machine is a VM in which a coding agent works with `sudo`, and which holds
 nothing of yours: no folder of this workstation, no forwarded SSH agent, no git identity
@@ -29,7 +29,7 @@ ordinary VM; if libvirt does not answer at all when the command starts, its VMs 
 seen for the whole command, which then stops with "No VM".
 
 An agent machine can be a container (`create --agent --backend podman --from ...`, or
-`docker`; see [Machines in containers](#machines-in-containers)). Its mark is the label
+`docker`; see [Machines in containers](containers.md)). Its mark is the label
 `devvm.agent=1`, set when the container is made; a container's labels cannot be changed
 afterwards. It shares no folder, as a VM does not. What a container does not give you: it
 shares the host's kernel, so a flaw in the kernel reachable from inside is a way out to
@@ -47,7 +47,7 @@ For an agent machine:
 - `devvm ssh -A` is refused, also where `DEVVM_SSH_FORWARD_AGENT=1` allows it for other
   VMs.
 - No command reads the current folder's `.devvm/`: only the definition stored for the
-  VM (see "A VM from a remote"). A checkout whose settings or branch name an agent machine
+  VM (see [A VM from a remote](from-remote.md)). A checkout whose settings or branch name an agent machine
   is told to address it with `-n`.
 - `destroy` also removes the VM's host key, so that a machine made again under the same
   name gets a new one; `create` never takes a host key left by an earlier VM of that

@@ -1,4 +1,4 @@
-## Configuration
+# Configuration
 
 Settings are shell variables named `DEVVM_*`, the same in the files and in the
 environment. They are read in this order, later ones win:
@@ -11,7 +11,8 @@ environment. They are read in this order, later ones win:
    is missing, the key must be in `~/.ssh` or in ssh-agent), and the site's limits
    (below). Create it once: `devvm setup`, which also asks whether VMs are agent
    machines by default (`DEVVM_AGENT_DEFAULT`) and, if so, the login of the account they
-   work as (`DEVVM_AGENT_ACCOUNT`; see "Agent machines"). Run it again to change these
+   work as (`DEVVM_AGENT_ACCOUNT`; see [Agent machines](agent-machines.md)). Run it
+   again to change these
    answers: it offers the values in the file, keeps every other line as it is, writes
    once at the end and says which lines changed, or that nothing did. With the answers
    on standard input (no terminal), an empty line or none takes the offered value. A
@@ -40,19 +41,20 @@ says so. `werkstatt create` runs `devvm create` with its own terminal, so the qu
 comes once, from devvm.
 
 `DEVVM_POOL_DIR` needs about 100 GB of free space per VM, must be writable by you and
-traversable by the `libvirt-qemu` user, which includes every folder above it: under a
+traversable by the `libvirt-qemu` user (on Rocky `qemu`), which includes every folder
+above it: under a
 home folder of mode 0700, run `chmod o+x` on that folder or put the pool outside the home
 folder (`setup` names the first folder that others cannot search, and `create` stops
 there before it downloads anything). `setup` creates the
 pool or tells you how.
 
-### The guest's image
+## The guest's image
 
 The VMs run Debian 13 unless you name another guest: `devvm create --image ubuntu:24.04`
 for one VM, or `DEVVM_IMAGE=rocky:9` in the project's `config.env` or in `site.env`.
 `--image` wins over `DEVVM_IMAGE`. A SPEC is one of:
 
-- a short name of the table [`images`](images): `debian:13`, `ubuntu:22.04`,
+- a short name of the table [`images`](../images): `debian:13`, `ubuntu:22.04`,
   `ubuntu:24.04`, `ubuntu:26.04`, `rocky:9`, `rocky:10`. Each is pinned to a dated build
   of the distribution's cloud image and its sha256, so that test runs are reproducible;
 - any cloud image (qcow2) by URL, with its checksum and family after `#`:

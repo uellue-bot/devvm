@@ -1,4 +1,4 @@
-## Developing devvm
+# Developing devvm
 
 devvm's own tests are in `tests/`, plain bash; `python3` (standard library only) runs the
 private-data check, and `shellcheck` for linting and `python3-yaml` for some unit tests

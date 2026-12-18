@@ -1,4 +1,4 @@
-## VM names: one per branch or worktree by default
+# VM names: one per branch or worktree by default
 
 A VM lives until you destroy it: for an afternoon, or for months across many branches.
 What devvm makes easy is creating, resetting and removing them, so that a separate VM
@@ -24,7 +24,7 @@ the VM of a checkout (next section), and `DEVVM_VM_NAME=VM` in the environment t
 a shell or script. `devvm destroy` removes a VM when you are done with it; the base
 image is shared and stays.
 
-### Long-lived VMs
+## Long-lived VMs
 
 A VM with a shared checkout is tied to the checkout's folder, not to a branch: after a
 `git switch` in that folder, the VM sees the files of the new branch, and its
