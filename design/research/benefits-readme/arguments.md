@@ -54,6 +54,49 @@ or recent area gives its reader.
 | A34 | area | `setup-dev` puts the git identity, Claude Code and a chosen set of tools into a machine; each part can be left out. | R4, R12 | ordinary machines; Debian, Ubuntu, Rocky guests | `setup-dev --parts` | why: Push `[record]` modama-rdm/devvm#16 "I don't always need claude, but git identity is almost always useful"; inv J1, J2 |
 | A35 | area | devvm is developed and tested in its own machines: unit tests without VMs and end-to-end tests with real ones. | R13 | unit: run here, 661 passed; end-to-end: in CI for three guests, not run here | `tests/run.sh` | why: Pull `[answered]` pull request 1 "Make sure devvm is self-hosting"; inv N5, P1, P2, P3 |
 
+## What the checkers found
+
+Two blind checkers (`arguments-check-1.md`, `arguments-check-2.md`) checked every row. One doubted
+13 rows, the other 18; 9 rows were doubted by both (A1, A2, A6, A9, A11, A18, A21, A23, A31), 22 by
+at least one. No row was found false as a whole: every doubt is a scope that was too wide or a word
+that claimed too much. None was left out; each is corrected below against the lines the checkers
+cite, and **the correction holds over the table's wording**. Rows not listed stand (A10, A12, A14,
+A15, A17, A20, A22, A24, A25, A29, A30, A32, A33, A34). Neither checker found a duplicate except
+A4, which one calls a duplicate of A2 for the reader R2: the text strikes them together (pressure
+point 1). "Recognised" was "unclear" for the reader who lives in the before (R2) on A8, A12, A13,
+A20, A22 and A28: those go to the body, not the first screen.
+
+| id | doubted by | corrected wording or scope | source |
+|---|---|---|---|
+| A1 | both | Each branch of a checkout, and each of its worktrees, gets a machine of its own by default. The name is the repository's folder name plus the branch, with punctuation turned into `-`: two clones of one repository on the same branch, or branches that differ only in punctuation, name the same machine unless `-n` or `devvm use` is given; a checkout on no branch has none | `devvm:734`, `1073`, `1092-1103` |
+| A2 | both | Not root on the workstation: in a VM where devvm serves the shared folders itself (A13) or nothing is shared writable; in a container with rootless Podman, or Docker that runs rootless or with userns-remap. Where libvirt serves a writable shared folder as root (virtiofsd older than 1.13, devvm run as root), root in the VM can leave a setuid-root program there, and devvm warns | `devvm:2161-2166`, `2206-2227`, `2255-2266` |
+| A3 | one | Ordinary machines: `DEVVM_CLAUDE_TOKEN_FILE` (in any settings file), sent by `setup-dev` with its part `claude`. Agent machines: a token per machine with `setup-dev --claude-token-file FILE` | `devvm:6127-6132`, `6176-6183`, `6516-6535` |
+| A4 | one | In a container, Docker's packages are left out and `create` says so; not "refused" | `devvm:4220-4230` |
+| A5 | one | Same owner for a host user whose uid and gid are 1000 or more; a lower one becomes 1000 in the machine | `devvm:1110-1113` |
+| A6 | both | Each user can set, in their own site settings (`~/.config/devvm/site.env`), upper limits per machine for CPUs, memory and disk that a project's settings cannot raise. Not a total over machines; the environment can set them too | `devvm:173`, `999-1007`; `defaults.env:15-19` |
+| A7 | one | VM; on hosts whose QEMU cannot snapshot a running VM with a shared folder (Ubuntu 24.04's), the snapshot is refused with the commands to take it while the VM is off | `devvm:4842-4851`, `4866-4883` |
+| A8 | one | A key that needs a passphrase works without an ssh-agent at a terminal: ssh asks, at each connection; `setup-dev` on an agent machine asks once for its whole run. Connections devvm makes under a time limit cannot ask | `devvm:1426`, `4723-4725`, `6211-6219` |
+| A9 | both | Add to the scope: a writable shared folder, the default shared checkout included, only with rootless Podman or a Docker that maps ids; otherwise `create` refuses it and the machine is made unshared. Docker inside is left out, with a line saying so | `devvm:2159-2205`, `4200-4206`, `4227-4229` |
+| A11 | both | A remote's definition runs on the workstation only after its files were listed, with the command to read them, and the person said they trust exactly that content, or said they trust it unread (`--trust-unread-definition`); a changed content asks again; a remote without `.devvm/` asks nothing | `devvm:3479`, `3584-3602`, `3620-3622` |
+| A13 | one | Add to the scope: with a session libvirt (`qemu:///session`) devvm neither serves the shares itself nor warns (libvirt's virtiofsd runs as the user there) | `devvm:2216-2220`, `2247-2263` |
+| A16 | one | An agent machine gets no shared folder, no forwarded agent and none of the person's git identity. What goes in: the public key, the user's uid and gid, and a Claude token if one is named for it | `cloud-init/user-data.tmpl:14-21`, `devvm:6176-6183` |
+| A18 | both | By default, none of the workstation's SSH keys, logins or tokens is placed in the machine and no agent is forwarded. What can change that: `ssh -A` where the site allows it, a folder shared with `DEVVM_MOUNTS`, the shared checkout itself (its `.git/config`), the opt-in Claude token | `devvm:1864-1881`, `1992-2003`, `2007-2064` |
+| A19 | one | devvm names the packages and the group it checks; `curl` and `python3` are used but neither checked nor named (a question about the product). The sentence about libvirt's documentation rests on `spares.md` S1 (on paper), not on the code | `devvm:116-124`, `1324`, `5568-5569` |
+| A21 | both | `sudo` works, and Docker is installed and checked when `create` returns; a Docker that does not work is reported, and `create` still succeeds. Docker is there unless a project's package list drops it; `--no-wait` returns earlier | `devvm:4631-4634`, `4734-4737` |
+| A23 | both | The machine's disk returns to its fresh state with one command; `reset` first lists unpushed or changed work in the git repositories of the machine's home folder and asks. Shared folders, the shared checkout included, keep their state. On hosts where QEMU refuses the live snapshot, `create` leaves no "clean" and says so | `devvm:4886-4897`, `4909-4924`, `5095` |
+| A26 | one | An unshared machine starts in the home folder until the first `push` has made the checkout | `devvm:1808`, `5642` |
+| A27 | one | Unused system images go with `prune` once they were not downloaded or used for 7 days | `devvm:5550-5590` |
+| A28 | one | A command acts on the machine named after this checkout's project and branch; devvm does not check who made a machine, so two users with the same project and branch name the same one | `devvm:1073`, `1579-1585` |
+| A31 | both | It clones its repository itself, without credentials; devvm places none for pushing. With credentials given to the machine (by the site's enrolment, or by the person), it can push from inside | `devvm:4643-4671` |
+| A35 | one | devvm can be developed in its own VM, which is then a devvm host with nested VMs; unit tests run without VMs (661 passed here, 0 skipped), end-to-end tests with real VMs and containers run in CI on GitHub's runners for three guests | `.github/workflows/tests.yml:60-132`, `.devvm/provision.sh` |
+
+Events: both checkers confirmed E1, E1b, E2, E3, E4, E5/S9, E6, S11 and S12 against the code, with
+three qualifications: E2 depends on the host's permissions; E4 arises only where devvm serves the
+shares itself and AppArmor mediates unix sockets; S11: nothing limits what a machine reaches
+outward in any backend, and for containers the inbound side is partly settled (Podman publishes
+its SSH port on 127.0.0.1 only; Docker machines get a network of their own, with a warning when the
+host's FORWARD policy is not DROP).
+
 ## Events and open rows the text must carry where the reader meets them
 
 From `spares.md`; none is an argument, each goes into the first steps or the limits, and into the
