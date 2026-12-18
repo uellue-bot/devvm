@@ -39,8 +39,9 @@ up. Read every figure as "about", within a factor of two.
 | 12 First reader, rework | `first-reader.md`: the four answers match; by the counting rule the first steps are "heavy" (a recovery, three unexplained add-ons, a conditional lookup). Rework by the session, which runs Fable: 27 edits, README now 3 778 words | sub-agent, Opus 5.5, 1.5 minutes (47 475 tokens); session | 8 | $0.7 + $2 |
 | 13 Hand-over | `handover.md` | session | 4 | $1 |
 
-**Total: about $46 of $60**, in about 75 minutes of work (11:49 to about 12:55 UTC,
-without the wait for the person). By this estimate the run crossed the line of $45
+**Total: about $46 of $60**, in 47 minutes by the clock (11:49 to 12:36 UTC, the
+wait for the answer included; the minutes per step above are estimates and overlap,
+since sub-agents ran side by side). By this estimate the run crossed the line of $45
 during the last step; the rework was done by the session instead of a further
 sub-agent to stay near it.
 
