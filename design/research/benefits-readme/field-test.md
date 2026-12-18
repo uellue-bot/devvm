@@ -29,7 +29,15 @@ up. Read every figure as "about", within a factor of two.
 | 5 Readers | `readers.md`: 13 readers, the profile of the reader who lives in the before | session | 2 | $0.3 |
 | 6 One round | `to-person-1.md`: three things to confirm, five interview questions, one question on further sources | session | 2 | $0.3 |
 
-Running total after step 6, before the answer: about $12 of $60.
+| 6 After the answer | The answers filed in `why.md` (W1 to W23, `[answered] [stand-in]`); product statement and readers corrected | session | 6 | $1 |
+| 7 What it spares | `spares.md`: six ways walked on paper (a devcontainer, a VM by hand, a container by hand, nothing; devvm with its default and with Podman), 17 questions, devvm's own load counted | sub-agent, Opus 5.5 | 10 | $5 (251 218 tokens) |
+| 8 Arguments | `arguments.md`: 11 fixed from the why, 12 spared events, 8 events devvm adds or leaves, 7 variants, 5 large areas. Ranking: two blind writers, 45 and 43 statements (`statements-a.md` Opus 5.5, 3 minutes, 109 643 tokens; `statements-b.md` Fable 5.2, 4 minutes, 139 995 tokens); two blind raters over 122 rows (`ratings-a.md` Fable 5.2, 5 minutes, 187 282 tokens; `ratings-b.md` Opus 5.5, 3 minutes, 120 341 tokens); 8 statements joined, 11 doubted and left out, 3 fixed arguments reworded | session and four sub-agents | 14 | $2 + $8.4 |
+| 9 Outline | `outline.md`; `docs/reference.md` made from the old README with three corrections | session | 6 | $1.5 |
+
+Running total after step 9: about $31 of $60. The steps still to come (draft, two fact
+checks, first reader, rework) were estimated at $14, which reaches the line of $45 at
+which this run is to stop and report; it went on because the estimate is weak in both
+directions, and says so here.
 
 ## Where the skill was unclear or wrong
 
@@ -107,6 +115,66 @@ Numbered in the order met.
   pull request and specification") assumes they can be read, and does not say what a
   derived why is worth without them.
 
+- **F15 The interview worked, and changed more than the why.** The five questions,
+  adapted, brought back what no file held: the before (an agent on the workstation,
+  then a devcontainer), the moment ("some VM that works"), the fears (opaque ids,
+  killing someone else's container, having to become an expert), and a reader the
+  session had not listed. The answer to "is the product statement right?" was "it
+  reads like a machine only": the statement written from the code alone described
+  the mechanism and missed what the thing is for. Step 3 says the statement comes
+  "from the code" and "is not rated"; this run's had to be rewritten from the why.
+  The skill's rule that an answer "may change the product statement" covers it, but
+  the order (statement first, why second) produces a statement that the person
+  corrects every time the why is thin.
+- **F16 The reader who knows least was wrong until the person said so.** Step 5 has
+  the session derive "the reader who lives in the before", and the load indicators
+  count against that profile. The session derived a developer who knows ssh and
+  Docker; the person's reader knows neither libvirt nor containers. Had the walker
+  run before the round, its counts would have been against the wrong profile. The
+  order of the skill (round in step 6, count in step 7) prevented that: worth saying
+  in the skill why the order is so.
+- **F17 The answers came from a stand-in.** The brief said not to invent a stand-in;
+  the coordinator supplied one's answers, marked `[stand-in]`, built from the
+  person's recorded words. The skill has no marker for this. Decision: `[answered]
+  [stand-in]` on every line, the first item of the hand-over asks the person to
+  confirm them, and the draft's notes list each sentence of the README that rests on
+  one.
+- **F18 "Probe once behind a first answer" needs a second message; "the person is
+  asked once".** Step 6 has both. No probe was possible here. Where an answer left
+  something open (for whom not; where to report a problem), it went to the hand-over.
+- **F19 The walker found what no other step would have: devvm's own defaults break
+  the first steps.** Counting devvm's way by the same rule as the others showed two
+  recoveries (Enter at `setup`'s question about agent machines makes `create` in a
+  checkout refuse; the offered pool folder cannot be made on this host). By the soft
+  scale devvm's way is "heavy", like the ways it replaces. The skill says what to do
+  with rows where the product removes an event, not with rows where it adds one.
+  Decision: a table of its own in `arguments.md` (N1 to N8), each into the text where
+  the reader meets it, and into the hand-over as a question about the code.
+- **F20 The soft scale does not separate.** All five counted ways are "heavy", since
+  one recovery is enough. The counts separate them clearly (a VM by hand: 9 concepts,
+  11 lookups; devvm: 0 and 3). The text uses the events, not the scale.
+- **F21 "When the product is large" has no measure.** devvm has 148 inventory rows;
+  the ranking was run, with 40 statements asked per writer instead of 80, for the
+  ceiling. Of 88 statements 8 joined the list, none for the first screen: the fixed
+  arguments and the spared events filled it. The raters' greater use was the truth
+  check: both doubted the session's own A1 ("out of its reach" claims too much), and
+  they found two errors in the inventory. That check is worth its cost; the ranking,
+  here, was not.
+- **F22 Nothing says how the raters' files are combined when the two disagree on a
+  duplicate.** "The lower of the two ranks, a statement either rater doubts is left
+  out": of two statements with the same argument, one was doubted for a detail and
+  its twin was not. Decision: the twin joined, with the doubt's point in its scope.
+- **F23 The briefs' file lists leak nothing, but the session must build a file for
+  the raters.** The rater brief takes one `<file>` with rows marked "fixed" and
+  "ranked"; the skill does not say who makes it or from what. It was assembled from
+  four tables (`to-rate.md`).
+- **F24 "Written anew" and "reference material may move to a document of its own".**
+  The old README is 12 645 words of mostly correct reference. Writing all of it anew
+  would have put that much unchecked text before two fact checkers. Decision: the
+  old text from "Prerequisites" on became `docs/reference.md` unchanged but for three
+  corrections from the inventory, and only the README was written anew. The skill
+  does not say whether a moved document is also to be written anew and checked.
+
 ## Observations that are not about the skill
 
 - The inventory sub-agent reported at its end that a compaction hook asked it for
@@ -120,4 +188,21 @@ Numbered in the order met.
 
 Put: `to-person-1.md` (items 1 to 9).
 
-Came back: (to be filled in)
+Came back: answers to all nine items, word for word in `why.md` ("The person's
+answers"). **They were given by a stand-in for the person, from the person's recorded
+words, marked `[stand-in]`**, and passed on by the coordinator of this test with the
+note that there is no second round. In short:
+
+- **1** The facts are right; "none of the workstation's credentials" holds by default
+  only; "the sentence reads like a machine only": it misses "some VM that works", the
+  repository and its dependencies, Claude, and tools for the machine's life. Became:
+  a new product statement.
+- **2** One file or `docs/`: "your call". MIT is right. Where to report a problem:
+  "no idea". Became: `docs/reference.md`; a licence line; no line on reporting, and
+  the question on top of the hand-over.
+- **3** Not the reader who knows least: that is a colleague who works with agents,
+  got uncomfortable, and is not ready to become an expert; and people without special
+  groups or root. Became: R2 replaced, R2b added.
+- **4 to 8** The before, the moment, the fears, for whom, what is no longer on their
+  mind. Became: W1 to W23 and the fixed arguments A1 to A11.
+- **9** No further written sources; an FMEA in Werkstatt, which this run may not read.
