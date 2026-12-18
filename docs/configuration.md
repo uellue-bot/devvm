@@ -56,7 +56,7 @@ The VMs run Debian 13 unless you name another guest: `devvm create --image ubunt
 for one VM, or `DEVVM_IMAGE=rocky:9` in the project's `config.env` or in `site.env`.
 `--image` wins over `DEVVM_IMAGE`. A SPEC is one of:
 
-- a short name of the table [`images`](images): `debian:13`, `ubuntu:22.04`,
+- a short name of the table [`images`](../images): `debian:13`, `ubuntu:22.04`,
   `ubuntu:24.04`, `ubuntu:26.04`, `rocky:9`, `rocky:10`. Each is pinned to a dated build
   of the distribution's cloud image and its sha256, so that test runs are reproducible;
 - any cloud image (qcow2) by URL, with its checksum and family after `#`:

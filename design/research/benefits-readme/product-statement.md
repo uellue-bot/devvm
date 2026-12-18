@@ -19,7 +19,8 @@ for the purpose (W numbers, all `[answered]`).
   W24, W33; the mechanisms: no agent forwarding, X11 or local command on any connection,
   `devvm:1420`; an ordinary machine shares the checkout and what `DEVVM_MOUNTS` names and
   nothing else, `defaults.env:64-67`; an agent machine shares nothing, `devvm:1482` help)
-- **P3** `devvm create`, run in a checkout, downloads a pinned system image, makes the
+- **P3** `devvm create`, run in a checkout, downloads a system image (for a VM a pinned build
+  checked against its sha256; for a container the distribution's image by its tag), makes the
   machine, shares the checkout into it at `/workspaces/<folder>`, sets up a user and the
   ssh login, waits until it is ready and, for a VM, takes the snapshot "clean";
   `devvm ssh` logs in, in the workspace. (`devvm:1482-1510` help; `images:18-23` with
@@ -29,8 +30,9 @@ for the purpose (W numbers, all `[answered]`).
   with its backend and marks this checkout's. (help, first lines and `ls`; `devvm:5453`)
 - **P5** It manages the machine's whole life with the same commands for every backend:
   `status`, `start`, `stop`, `cp`, `destroy`, `prune`; for a VM also `save`, `snapshot`,
-  `reset` to a snapshot (after listing unpushed work in the VM) and `test`, which runs the
-  project's tests from a known state. (help; `devvm:5035` `cmd_reset`, `devvm:6064`)
+  `reset` to a snapshot (after listing unpushed work in the VM); `test` runs the project's
+  tests, for a VM from a known state, for a container with `--no-reset`. (Corrected after
+  the fact checks of step 11, as were P3 and the table's first row. help; `devvm:5035` `cmd_reset`, `devvm:6064`)
 - **P6** `devvm setup-dev` installs Claude Code in the machine with the git identity and,
   unless parts are left out, a set of skills and tools. (help; `devvm:6471`)
 
@@ -38,7 +40,7 @@ for the purpose (W numbers, all `[answered]`).
 
 | Axis | Values, default first | What each offers that the others do not | Source |
 |---|---|---|---|
-| Backend | libvirt VM; Podman container; Docker container | VM: a kernel of its own, full root, Docker inside, snapshots, `reset`, `save`, `test` with a reset. Container: less RAM, `--gpu` (the host's NVIDIA GPUs, shared), no libvirt needed; Podman runs as the user without root or a special group. Not for containers: snapshots, `reset`, `save`; `--gpu` is refused for libvirt | `defaults.env:30-33`; `devvm:3894`, `devvm:4403`; W39, W40 |
+| Backend | libvirt VM; Podman container; Docker container | VM: a kernel of its own, full root, Docker inside, snapshots, `reset`, `save`, `test` with a reset. Container: `--gpu` (the host's NVIDIA GPUs, shared), no libvirt needed; Podman runs as the user without root or a special group, and only there (or with Docker's ids mapped) may a container share a folder writable; "less RAM" is the owner's reason (W40), the code sets the same memory limit. Not for containers: snapshots, `reset`, `save`; `--gpu` is refused for libvirt | `defaults.env:30-33`; `devvm:3894`, `devvm:4403`; W39, W40 |
 | Kind of machine | ordinary; agent machine (`create --from REMOTE --agent`) | Agent machine: shares nothing, gets no forwarded agent, git identity or shared Claude token; `setup-dev` runs the site's enrolment in it | help (`create --from`); `devvm:4369`; W42 |
 | Where the project comes from | the checkout of the current folder; a Git remote (`create --from`, with `-n`) | From a remote: no checkout on the workstation; asks once whether the remote's `.devvm/` is trusted | help; `variants.md` |
 | How the files get in | checkout shared read-write (`DEVVM_SHARE_WORKSPACE=1`); nothing shared, commits by `push` and `fetch` (`=0`); more folders and volumes by `DEVVM_MOUNTS` | Unshared: the machine can change nothing in the host's checkout | `defaults.env:64-67`; help (`push`, `fetch`) |
