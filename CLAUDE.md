@@ -2,7 +2,7 @@
 
 Bash tool for disposable libvirt/KVM development VMs, see README.md. Tests: `tests/run.sh`
 (private data, lint and unit, about 20 s), `tests/run.sh e2e` (real nested VMs, minutes);
-details under "Developing devvm" in the README.
+details in `docs/developing.md`.
 
 Check: switch on the hooks once in your checkout (`git config core.hooksPath .githooks`);
 git then runs the private-data check on what a push publishes, and `tests/run.sh`, before
@@ -20,7 +20,7 @@ change adds or alters a requirement or a decision, update them in the same commi
 record open questions at the end of `spec.md` instead of guessing.
 
 Before pushing a change to `.github/workflows/`, or when CI fails where the tests pass
-locally, try the workflow with `act` (README, "Developing devvm": the command and its two
+locally, try the workflow with `act` (`docs/developing.md`: the command and its two
 limits: it runs as root, and it cannot run the e2e job). To see what the GitHub runner
 sees, run `tests/run.sh unit` as a non-root user outside the libvirt group.
 
