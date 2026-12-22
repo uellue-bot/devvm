@@ -83,11 +83,17 @@ git clone https://github.com/modama-rdm/devvm ~/.local/share/devvm
 devvm setup
 ```
 
-`setup` asks for the folder that holds system images and machines' disks (about 100 GB
-per VM), for the SSH public key that may log in, and whether machines are agent machines
-by default (after a yes, also for the login of the account that agent machines work as;
-Enter for none). A first run of `setup` can stop in three places, and the first `create`
-in one; each time devvm says what to do:
+`install.sh` says what it linked, how to put `~/.local/bin` on the `PATH` where it is not,
+and ends with `Next: devvm setup`.
+
+`setup` asks for the folder that holds system images and machines' disks (it asks for
+about 100 GB of free space per VM; a VM's disk is 80 GB by default), for the SSH public
+key that may log in, and whether machines are agent machines by default (after a yes, also
+for the login of the account that agent machines work as; Enter for none). When it is
+done, it says whether you are in the group `libvirt` and ends with
+`Next: in a git checkout of your project, run: devvm create`. On the way, a first run can
+stop at the first three points below, and the fourth stops the first `create`; each time
+devvm says what to do:
 
 - While the packages are missing, `setup` prints the install line and the group line for
   your system and writes nothing.
@@ -99,7 +105,8 @@ in one; each time devvm says what to do:
 - An agent machine is one for a coding agent, made from a Git remote, that shares nothing
   with the workstation. On a first run, Enter answers yes to "Make VMs agent machines by
   default?", and `devvm create` in a checkout then refuses and names `--no-agent`. Answer
-  `n` for machines that share the checkout.
+  `n` for machines that share the checkout, also where a coding agent is to work in
+  them ([Which machine when](#which-machine-when)).
 
 With Podman or Docker installed and libvirt missing, `setup` does not stop: its last line
 names `devvm create --backend podman` or `docker`, which makes a container.

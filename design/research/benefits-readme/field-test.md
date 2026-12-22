@@ -2,11 +2,14 @@
 
 ## For people
 
-The skill's full argumentation was run on devvm's README without the person, on 2026-12-18, by a
-session of Claude Fable 5.2 with sub-agents. It reached step 11 of 13: a draft README exists and
-was fact-checked twice; the rework with the findings and the first reader did not run, because the
-estimated cost passed the stopping point of $38 (ceiling $50). The estimate at the stop is about
-$44. The run was interrupted once for four hours by a usage limit.
+The skill's full argumentation was run on devvm's README without the person, on 2026-12-18 and
+2026-12-22, by a session of Claude Fable 5.2 with sub-agents. All thirteen steps were done, in
+three stretches: the run stopped after the fact checks of step 11 because its estimated cost
+(about $44) had passed the stopping point of $38 (ceiling $50), and reported; the coordinator
+raised the ceiling to $65 (stop at $60), and the rework, the first reader and the hand-over
+followed. The estimate at the end is about $50. Usage limits interrupted the run twice, for four
+hours and for four days. Finding 2 below was written at the first stop and still holds: within the
+first ceiling the run ended before the steps that serve the reader.
 
 The five findings about the skill that matter most:
 
@@ -72,11 +75,15 @@ current" (the skill says it is silent when all is well: it was not). Project: wo
 | 9 Outline | `outline.md`: 8 sections, 14 documents split off, coverage in both directions. Written while the checkers ran; unchanged by their findings | session | 3 | session | |
 | 10 Draft | `README.md` anew (2,322 words, first screen 251), `docs/` corrected, `draft-notes.md`; then `draft-check.md` by the session (8 findings, 4 to correct) | sub-agent, Fable 5.2; session | 7; 4 | $4.03 | |
 | 11 Fact checks | `fact-check-1.md` (22 findings, 4 questions), `fact-check-2.md` (21 findings, 4 questions); no wrong command or link. **The rework was not run** | sub-agents, Opus 5.5 and Fable 5.2 | 6 and 6 | $4.64 and $3.31 | |
-| Stop | After step 11 the estimate was about $44 (sub-agents $35.58, session about $8), above $38. No further sub-agent was started | session | | | |
-| 12 First reader | Not run. The brief is `briefs/12-first-reader.md` | | | | |
-| 13 Hand-over | `handover.md`, with the state of the draft, the open questions and the unapplied findings on top | session | 6 | session | 21 numbered questions for the person |
+| Stop | After the fact checks the estimate was about $44 (sub-agents $35.58, session about $8), above $38. No further sub-agent was started; a first hand-over and this record were written and committed (0d8c69e), and the run reported | session | 6 | session | |
+| Continued | The coordinator raised the ceiling to $65, stop and report at $60, and told the run to finish | | | | |
+| 11 Rework | `README.md` reworked with the findings of `draft-check.md` and both fact checks (2,856 words, first screen 259); `rework-notes.md` accounts for each finding; one correction in `docs/containers.md`; unit tests "All passed" | sub-agent, Fable 5.2, which wrote none of the checks | 5 | $2.30 | |
+| Interruption | A usage limit stopped the run after the rework was committed (faf5bfa), from 2026-12-18 17:43 until 2026-12-22 13:00. No sub-agent was cut off. Continued on the coordinator's word, with Opus for the sub-agents still to start | | about 4 days idle | | |
+| 12 First reader | `first-reader.md`: four answers from the first screen alone, all agreeing with the product statement and the why; 4 unknown terms on the first screen; on the first steps 8 events on paper, 6 caused by the text, 2 by devvm. The session mended five of the text's in `README.md` (two edits, quoting `install.sh:39-48` and `devvm:571-590`); the sixth (how to tell whether the workstation has KVM) has no source in devvm and went to the hand-over | sub-agent, Opus 5.5; corrections: session, Fable 5.2 | 2; 3 | $0.74 | |
+| 13 Hand-over | `handover.md` rewritten for the finished state: the why and its open questions, the product statement, the readers, the first reader, then the text, the findings and what became of each, what was not checked, models and cost | session | 8 | session | 23 numbered questions for the person: 12 of the round, 11 about the product |
 
-Working time about 50 minutes without the interruption. Which blind output is whose: the files
+Working time about 75 minutes without the interruptions. Estimated cost at the end: sub-agents
+$38.62, the session's share guessed at $11, about $50. Which blind output is whose: the files
 numbered 1 are Opus 5.5's, those numbered 2 Fable 5.2's (the skill keeps this key out of what
 sub-agents read; it is written here only after all of them ended).
 
@@ -101,15 +108,19 @@ sub-agents read; it is written here only after all of them ended).
 | 15 | step 6, without the person | Clear and easy to follow: nothing asked, questions on top of the hand-over. The cost of it is that every later step works on an assumed reader and no purpose | followed |
 | 16 | step 7, the result | The walker found six events devvm itself adds (above all: Enter at the first `setup` makes agent machines the default, and the next `create` refuses), and one question devvm does not settle (git hooks in the shared checkout). This part of the skill found the most that an owner would want to know | all in the hand-over as questions about the product |
 | 17 | sub-agents and the rules | Two sub-agents changed lines with `sed -i` or an inline script although their rules asked for the Edit tool, and one fact checker saw a line of a file its brief excluded; each said so itself | recorded; results read |
+| 19 | step 11, the rework | The findings ask for scopes, and each scope is a clause: the README grew from 2,322 to 2,856 words in the rework, the first screen from 251 to 259. The skill has no step that weighs a true clause against the length, and its brief forbids the fact checkers to judge it (their "true but irrelevant" lists are suggestions) | left to the person in the hand-over |
+| 20 | step 12 | "Fable corrects it" does not say whether by a sub-agent or the session, nor whether a correction after the first reader is checked again | the session (Fable) made five small corrections from the code's messages; not checked again |
+| 21 | step 12, the result | The first reader's four answers matched at once; its use was in the first steps: it found what the text left out because writer and checkers knew it (what `install.sh` and `setup` print, whether the workstation has KVM), for $0.74, the cheapest step of the run | recorded |
+| 22 | a run in stretches | The files per step made both restarts easy: what was complete could be told from the files alone. The skill does not say so, but its "each step's output is a file" carried it | recorded |
 | 18 | step 10, the session's check | Asked of a session that also wrote the arguments and the outline: it found tone and coverage, but the factual errors (the name from the folder, "clean" on Ubuntu 24.04) only the blind checkers found | recorded |
 
 ### What was put to the person and what came back
 
 Nothing was put to the person during the run. On paper for them: `round.md` (12 items) and
-`handover.md` (21 numbered questions: the 12, and 9 about the product). Nothing came back.
+`handover.md` (23 numbered questions: the 12, and 11 about the product). Nothing came back.
 
 ### Skill friction (the line the skill asks for, kept here instead of a ledger)
 
-- 2026-12-18, benefits (full, without the person): stopped at the cost limit after the fact checks,
-  before the rework and the first reader; cost not measurable with `usage.py`; purpose and
+- 2026-12-22, benefits (full, without the person): passed its first cost limit after the fact
+  checks and was finished only on a raised one; cost not measurable with `usage.py`; purpose and
   "variants" rules contradict between steps and briefs.

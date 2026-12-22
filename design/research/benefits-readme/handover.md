@@ -2,19 +2,37 @@
 
 ## For people
 
-**State: a draft, not ready to publish.** The run stopped after step 11 of 13 because its estimated
-cost passed the agreed stopping point ($38 of a $50 ceiling). `README.md` on the branch `why-a` is
-the draft of step 10. Two independent fact checks found no wrong command, option, path or link in
-it, and 22 and 21 places where its wording says more than the code gives; these are listed below
-and are **not yet applied**. The first reader (step 12) did not run. Nothing was pushed or posted;
-publishing is your act.
+**State: all thirteen steps done; the text is ready for you to read.** `README.md` on the branch
+`why-a` was drafted, fact-checked twice (no wrong command, option, path or link; 22 and 21 places
+where the wording said more than the code gives), reworked with those findings, and read by a first
+reader who saw only the first screen. Their four answers match the product statement and the why
+(below). Nothing was pushed or posted; publishing is your act. The whole check (`tests/run.sh all`
+with the end-to-end tests) was not run: the branch is not "ready" in the project's sense.
 
 What to do, in this order:
 
-- **1** Answer the questions below (4 to 9 are the short interview: your why is thin).
-- **2** Decide whether the run continues: the rework with the listed findings (by a sub-agent,
-  about $4 to $5 estimated), then the first reader (about $2).
-- **3** Read the README when that is done, not before.
+- **1** Answer the questions below (4 to 9 are the short interview: your why is thin). An answer
+  changes the first screen: it states no purpose and no audience of yours yet.
+- **2** Read the README (2,937 words, first screen 259) and the first reader's notes.
+- **3** Decide on the questions about the product (13 to 23).
+
+### The first reader
+
+A fresh agent in the place of the assumed reader read the first screen only and answered: **what
+is it** a command-line tool that gives each checkout or branch its own Linux machine on the
+workstation, a VM by default or a container, checkout shared in, login over SSH, with root and
+Docker; **is it for me** probably yes, the second paragraph describes my situation, but I cannot
+tell whether my workstation can run it or what to install; **without it** `sudo apt` and the
+`docker` group on the workstation or a container for the project, at the cost that whatever runs as
+me reaches my keys and tokens; **next** follow "A first machine". These agree with the product
+statement and with the why's "Before". Unknown on the first screen: libvirt, KVM, Podman,
+forwarding an SSH agent. On the first steps it counted, on paper: one decision without a fitting
+default and one recovery caused by devvm (questions 13 and 22), and six events caused by the text,
+of which five were mended afterwards by the session (what `install.sh` and `setup` print when done,
+the `PATH`, 100 GB against 80 GB, the count of stops, a link from the agent-machine question to
+"Which machine when"). One stays: nothing tells the reader how to find out whether the workstation
+has KVM (question 23). It would have stopped reading in the table "What devvm settles" at the row
+on root and shared folders, whose answer it found opaque: left for you to judge.
 
 ### To confirm first
 
@@ -77,7 +95,14 @@ never made a virtual machine from the command line. That profile is assumed, not
   for is removed by no command (`devvm:5260-5266`, `2375-2404`).
 - **20** Still needed: `devvm ls -a` (changes nothing), the old setting names that stop `create`,
   `docs/upgrading.md`?
-- **21** `docs/containers.md` names `tini` for every system; Rocky 10 gets `catatonit`.
+- **21** `docs/containers.md` named `tini` for every system; Rocky 10 gets `catatonit` (corrected
+  in the document). `container/Containerfile:21-25` tries `catatonit` first on every `dnf` system,
+  while its comment says Rocky 9 gets `tini`: which holds?
+- **22** The pool folder `setup` offers, `/var/lib/libvirt/images/devvm`, cannot be made by the
+  user on a usual host, so the first `setup` stops there and names the `sudo` line
+  (`devvm:459`, `539-545`). Should it offer a folder the user can make?
+- **23** devvm does not check for KVM, and nothing in its messages or documents says how a user
+  finds out whether the workstation has it; the first reader stopped at this. Should `setup` check?
 
 ## For agents
 
@@ -87,9 +112,13 @@ not reviewed by a person. Branch `why-a` in `/home/dev/devvm/.worktrees/why-a`, 
 
 ### The text
 
-`README.md` (2,322 words by `wc -w`, first screen 251), commit e524a01; fourteen documents under
-`docs/`, the old README's sections moved (dab9e9f, unchanged) and corrected (e524a01: titles, links,
-five differences between text and code, listed in `draft-notes.md`).
+`README.md` (2,937 words by `wc -w`, table bars included; first screen 259): the draft is commit
+e524a01 (2,322 words), the rework faf5bfa, the corrections after the first reader the commit after
+it. Fourteen documents under `docs/`, the old README's sections moved (dab9e9f, unchanged) and
+corrected (e524a01: titles, links, five differences between text and code, listed in
+`draft-notes.md`; faf5bfa: `tini` and `catatonit`). The README grew by a quarter in the rework,
+mostly in the "Without devvm" column and in scope clauses; whether that table is still worth its
+length is the person's call.
 
 ### Where each pressure point is struck
 
@@ -109,10 +138,16 @@ Arguments (step 8): 22 of 35 doubted by at least one of two blind checkers, all 
 corrected in `arguments.md` ("What the checkers found"), none left out.
 
 The session's check of the draft (`draft-check.md`): F1 (whom it is for), F3 and F4 (the "Without
-devvm" column), F6 ("you" outside the steps): **open**, for the rework.
+devvm" column), F6 ("you" outside the steps): applied in the rework.
 
-The fact checks (`fact-check-1.md`, `fact-check-2.md`), all **open**, for the rework. The skill
-applies a finding both made, and checks one that only one made against its source first:
+The fact checks (`fact-check-1.md`, `fact-check-2.md`): **applied in the rework** (faf5bfa, by a
+sub-agent that wrote none of the checks), each finding accounted for in `rework-notes.md`. A
+finding both made was applied; one that only one made was checked against the code first. Not
+applied, each with its reason there: the first row below (decided as its note says, with a pointer
+to "Which machine when" added to the first screen); "of one user or of two" for the name collision
+(the checker did not try it and asks the owner); the Ubuntu 22.04 line of
+`docs/installation.md` (question 18); the checkers' suggestions to drop lines that are true but of
+little use (the owner's call). The findings were:
 
 | Finding | Made by | Source |
 |---|---|---|
@@ -151,8 +186,13 @@ Events the text cannot remove (questions 13 to 19 above) are in the draft where 
 
 ### What was not done or not checked
 
-- Step 11's rework and step 12 (the first reader): not run; the run stopped at its cost limit.
 - The round with the person (step 6): not held.
+- The reworked text was not fact-checked a second time (the skill asks for one pair of checks, of
+  the draft); the session's five corrections after the first reader quote `install.sh:39-48` and
+  `devvm:571-590`. What the rework could not check is in `rework-notes.md`: among it, that a VM needs KVM
+  (no check in the code) and that only a code comment names Ubuntu 24.04 for the missing snapshot.
+- The first reader's one stop that the text can mend and that was left: the row on root and shared
+  folders in "What devvm settles".
 - Everything is on paper: no machine or container was made; `spares.md` counts from the tools'
   documentation and devvm's code, and its counts are a lower bound.
 - `tests/run.sh unit`: 661 passed, 0 failed, 0 skipped (run by the inventory, the second argument
@@ -169,9 +209,10 @@ Events the text cannot remove (questions 13 to 19 above) are in the draft where 
 
 ### Models and cost
 
-Per step, with minutes and the estimated cost: `field-test.md`. In short: the session and the
-variants, one argument check, the draft and one fact check by Claude Fable 5.2; the inventory, the
-walker, one argument check and one fact check by Claude Opus 5.5. About $44 estimated in all, at
-assumed prices.
+Per step, with minutes and the estimated cost: `field-test.md`. In short: the session, the
+variants, one argument check, the draft, one fact check and the rework by Claude Fable 5.2; the
+inventory, the walker, one argument check, one fact check and the first reader by Claude Opus 5.5.
+About $50 estimated in all, at assumed prices (sub-agents $38.62 from token counts, the session's
+share guessed at $11).
 
 A debrief of this run can be had with `/kaizen:debrief`.
