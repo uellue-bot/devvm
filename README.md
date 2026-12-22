@@ -1,10 +1,11 @@
 # devvm
 
 devvm is a command-line tool that gives each git checkout its own Linux machine: by
-default a libvirt/KVM virtual machine, or a Podman or Docker container. The machine is
-set up with the checkout, Docker (in a virtual machine) and, on request, Claude Code, so
-that the work and a coding agent can act freely inside it while the workstation's other
-files and the user's keys stay out of its reach.
+default a virtual machine (VM), a computer in software with its own Linux, or a
+container, a lighter enclosure made with Podman or Docker. The machine holds the
+checkout and, on request, Claude Code; a VM also gets its own Docker. The work and a
+coding agent can act freely inside while the workstation's other files and the user's
+keys stay out of reach.
 
 It is for people who work with a coding agent on a Linux workstation, are uneasy about
 what it can reach there, and do not want to become experts in virtualisation or
@@ -12,22 +13,20 @@ containers first.
 
 Without devvm, the agent usually runs on the workstation as its user: every file, key
 and login of that user is within its reach, and what holds it back are the agent tool's
-own safeguards, such as its permission prompts, and its instructions. The other way is
-to build an isolated environment by hand: choose a tool, write its configuration, and
-work out how to log in, move files in and out, and tell one's own machine from the
-others on the host.
+permission prompts and its instructions. The other way is to build an isolated
+environment by hand: choose a tool, write its configuration, and work out how to log in,
+move files in and out, and tell one's own machine from the others.
 
 devvm takes both off its user:
 
-- **The barrier is the machine, not a rule.** Files not shared with the machine are out
-  of the agent's reach. By default devvm shares only the checkout and
-  switches off the forwarding that would lend the machine the user's SSH keys. Inside,
-  the agent may use `sudo` and install what it needs, unwatched.
-- **One set of commands for the machine's life.** `devvm create` makes the
-  machine, named after the repository and branch; `devvm ssh` logs in; `devvm destroy`
-  removes it.
+- **The barrier is the machine, not a rule.** By default devvm shares only the checkout;
+  the workstation's other files are out of the agent's reach, and devvm's logins switch
+  off SSH agent forwarding, which would let the machine use the user's keys. Inside, the
+  agent may use `sudo` and install what it needs, unwatched.
+- **One set of commands for the machine's life.** `devvm create` makes the machine,
+  named after the repository and branch; `devvm ssh` logs in; `devvm destroy` removes it.
 - **No configuration to write.** `devvm setup` asks a few questions once; `create` shows
-  the machine's size and what it shares before it makes anything.
+  the machine's size and what it shares before making anything.
 
 First steps: [A first machine](#a-first-machine). Limits:
 [What it does not protect](#what-it-does-not-protect).
@@ -35,29 +34,67 @@ First steps: [A first machine](#a-first-machine). Limits:
 ## What it settles
 
 Each row is a question that comes up when an agent is to work in a machine of its own,
-what answering it takes by hand, and how devvm answers it. "VM" stands for the default
-backend, a virtual machine run with libvirt and KVM, the virtualisation that Linux
-brings; a container machine is one made with Podman or Docker.
+what answering it takes by hand, and how devvm answers it by default. The answers are
+for a VM made from a checkout, as the first steps make it; what differs for containers
+and for other settings follows the table.
 
 | The question | By hand | With devvm |
 |---|---|---|
-| What stays out of the agent's reach? | Depends on the tool and on the user's own SSH settings; an editor that opens a container may pass the user's keys along. | By default no SSH key, login or token of the host user reaches the machine: devvm's connections switch off agent, X11 and local-command forwarding, and devvm refuses an SSH configuration that would switch them on. A workstation's settings can allow `devvm ssh -A`, which forwards the SSH agent with a warning (`DEVVM_SSH_FORWARD_AGENT=1` in `site.env`), but not into an agent machine (below). Of the host's files, only the checkout and folders named in the settings are shared; an agent machine shares none. A Claude token reaches the machine only where its user opts in. All backends. The network is not restricted: see [What it does not protect](#what-it-does-not-protect). |
-| How does the agent get Docker and Docker Compose without getting the workstation? | Either a container with all privileges, or access to the host's Docker, which is root on the host. | A VM gets its own Docker with Compose. What runs there changes the VM, not the workstation. VMs only: a container machine gets no Docker inside, and `create` says so. |
-| Which machine is mine? | The tools list the containers or VMs they run, on a shared host other people's too, and act on whichever is named. | A machine is named `<repository>-<branch>`. Commands act on the machine of the current checkout unless `-n NAME` names another. `devvm ls` lists the machines devvm sees on the host and marks this checkout's with `*`. All backends. |
-| How do I get in, and how do I know it is ready? | For a VM: wait without a sign of progress, find the machine's address, log in, and answer a question about a host key that there is nothing to check against. | `create` waits until the machine and the project's provisioning are done, then prints the next commands. `devvm ssh` logs in, in the checkout, and checks the machine against a host key that devvm made for it. All backends. |
-| How do the files get in and out? | Set up a shared folder so that the files keep their owner on both sides; mount it at every boot. | By default the checkout is shared read-write at `/workspaces/<folder>`, with the user's own user id, so a commit in the machine is a commit on the host. git works there in linked worktrees and with submodules too. `devvm cp` copies anything else. This holds for VMs and rootless Podman; Docker without user-id mapping and Podman run as root refuse a writable checkout, and an agent machine shares nothing. |
-| Can a file the machine writes run as root on my computer? | Depends on how the folder is shared, which is the user's to find out. | Where devvm can serve a VM's shared folders as the user (see [Shared folders](docs/reference.md#shared-folders)), root in the VM cannot leave a root-owned or setuid-root program or a device node there; where it cannot, `create`, `start` and `reset` warn. Docker without user-id mapping and Podman run as root get no writable shared folder. |
-| How do I go back to a clean state without losing work? | Take a snapshot and revert to it; nothing looks at what the machine still holds. | `create` takes the snapshot "clean". `devvm reset` first lists changed files, commits on no remote and stashes in the VM's repositories and, where it finds any, asks. VMs only: a container machine is destroyed and created again. |
-| Where does the machine's Linux come from? | Find a distribution's image, check its checksum, build a disk on it. | Six guests by name, Debian 13 by default. For VMs each is pinned to a dated build of the distribution's image and checked by its sha256 after the download; container machines use the distribution's own container image. |
-| How do Claude Code and my git name get in? | Find the installer, set the identity, log in to Claude in every new machine. | `devvm setup-dev` copies the git identity and installs Claude Code; with a token file named in the settings, a new machine needs no login. Not for agent machines (below). |
-| What do I remove afterwards? | Several commands per tool; disks and images may stay without a word. | `devvm destroy` removes the machine, its disk and its snapshots; `devvm prune` removes downloaded images that nothing uses any more, except the one that `DEVVM_IMAGE` names (Debian 13 by default), which it keeps. The machine's host key stays, so that a machine made again under the name keeps its identity; an agent machine's host key is removed too. |
-| What do I install, and what if something is missing? | Look up the packages and groups per distribution. | devvm names what is missing in the order to fix it: the install line for the host's distribution, then the group, then the next command. When a step fails for a reason of the host, in most cases it stops with the cause and the command that fixes it; for Rocky 10 with Docker on the host, the fix is in the reference only. Debian, Ubuntu and Rocky hosts; see [Prerequisites](docs/reference.md#prerequisites) for the cases of each. |
+| What stays out of the agent's reach? | Depends on the tool and on the user's own SSH settings; an editor that opens a container may pass the user's keys along. | Of the workstation's files, only the checkout is shared. No SSH key, login or token of the user reaches the machine. The network stays open: see [What it does not protect](#what-it-does-not-protect). |
+| How does the agent get Docker without getting the workstation? | Either a container with all privileges, or access to the workstation's own Docker; whoever may use that can become root on the workstation. | The VM gets a Docker of its own, with Docker Compose. What runs there changes the VM, not the workstation. |
+| Which machine is mine? | The tools list every container or VM they run, on a shared computer other people's too, and act on whichever is named. | A machine is named `<repository>-<branch>`. Commands act on the machine of the checkout they are run in. `devvm ls` lists the machines and marks this checkout's with `*`. |
+| How do I get in, and how do I know it is ready? | For a VM: wait without a sign of progress, find the machine's address, log in, and confirm a key fingerprint with nothing to compare it to. | `create` waits until the machine is set up, then prints the next commands. `devvm ssh` logs in, in the checkout, and checks by a key devvm made for the machine that it reaches that machine. |
+| How do the files get in and out? | Set up a shared folder so that the files keep their owner on both sides; mount it at every boot. | The checkout is shared read-write at `/workspaces/<folder>` and belongs to the same user on both sides, so a commit in the machine is a commit on the workstation. `devvm cp` copies anything else. |
+| Can a file the machine writes run as root on my computer? | Depends on how the folder is shared, which is the user's to find out. | Where devvm can serve the shared folders as the user, root in the VM cannot leave a file there that belongs to root or runs as root on the workstation. Where it cannot, `create`, `start` and `reset` warn. |
+| How do I go back to a clean state without losing work? | Save the machine's state and revert to it; nothing looks at what the machine still holds. | `create` saves the new machine's state as the snapshot "clean". `devvm reset` goes back to it; first it lists work that exists only in the VM and, where it finds any, asks. |
+| Where does the machine's Linux come from? | Find a distribution's image, check its checksum, build a disk on it. | Six Linux releases by name, Debian 13 by default. devvm downloads a fixed, dated build and checks its checksum. |
+| How do Claude Code and my git name get in? | Find the installer, set the name and email, log in to Claude in every new machine. | `devvm setup-dev` copies the git name and email and installs Claude Code. With a token file named in the settings, a new machine needs no login to Claude. |
+| What do I remove afterwards? | Several commands per tool; disks and images may stay without a word. | `devvm destroy` removes the machine, its disk and its snapshots. `devvm prune` removes downloaded images that nothing uses any more. |
+| What do I install, and what if something is missing? | Look up the packages and groups per distribution. | devvm names what is missing in the order to fix it: the install line for the workstation's distribution, then the group, then the next command. |
+
+Where an answer is narrower or wider than its row:
+
+- **Keys.** devvm's SSH connections switch off three ways in which a login can hand the
+  far side something of the near side (agent, X11 and local-command forwarding), and
+  devvm refuses an SSH configuration of the user that would switch them on. The
+  workstation's settings file, `~/.config/devvm/site.env`, can allow `devvm ssh -A`,
+  which forwards the SSH agent with a warning (`DEVVM_SSH_FORWARD_AGENT=1`). Folders
+  named in the settings are shared besides the checkout, and a Claude token reaches the
+  machine only where its user opts in. This holds for VMs and containers.
+- **Containers.** A container machine gets no Docker inside, and `create` says so. It
+  has no snapshots: in place of a reset it is destroyed and created again. Its Linux is
+  the distribution's own container image. Its checkout is writable only where the
+  container tool maps the container's users to the workstation user. The cases are in
+  [Which machine when](#which-machine-when).
+- **Root and shared folders.** The hosts where devvm cannot serve a VM's shared folders
+  as the user are named in [What it does not protect](#what-it-does-not-protect) and in
+  [Shared folders](docs/reference.md#shared-folders).
+- **Git.** In the shared checkout, git also works in linked worktrees and with
+  submodules.
+- **Removing.** `prune` keeps the image of the default Linux (Debian 13, unless the
+  setting `DEVVM_IMAGE` names another). `destroy` keeps the key by which devvm
+  recognises the machine, so that a machine made again under the same name is
+  recognised too.
+- **Workstations.** Debian, Ubuntu and Rocky. When a step fails for a reason of the
+  workstation, devvm in most cases stops with the cause and the command that fixes it;
+  for Rocky 10 with Docker on the workstation, the fix is only in
+  [Prerequisites](docs/reference.md#prerequisites), which has the cases of each
+  distribution.
+- **Agent machines**, a kind of machine for an agent that works under an account of its
+  own, differ in most rows: they share no folder, get no git name, token or forwarded
+  SSH agent of the user, and `destroy` removes their key too. See
+  [Which machine when](#which-machine-when).
 
 ## A first machine
 
 These steps lead from nothing to a shell in a virtual machine with your checkout and
-Claude Code. They need a Linux workstation with an x86_64 processor and KVM, `sudo` to
-install packages, and an SSH key (`ssh-keygen -t ed25519` makes one).
+Claude Code. They need a Linux workstation with an x86_64 processor, `sudo` to install
+packages, and an SSH key (`ssh-keygen -t ed25519` makes one). VMs also need KVM, the
+virtualisation built into Linux; where it is usable, this file exists:
+
+```
+ls /dev/kvm
+```
 
 **1. Install the prerequisites.** On Debian 13 and Ubuntu:
 
@@ -66,12 +103,16 @@ sudo apt install qemu-system-x86 qemu-utils libvirt-daemon-system virtinst virti
 sudo usermod -aG libvirt $USER
 ```
 
-Then log out and in again, so that the group takes effect. Rocky, and what to know on
-each Ubuntu release, is in [Prerequisites](docs/reference.md#prerequisites). Ubuntu
-22.04 has no `virtiofsd` package, so the line goes without it there; devvm's tests have
-not run VMs on a 22.04 host. Where KVM or the group
-`libvirt` is not to be had, a container machine with rootless Podman is the alternative
-(see [Which machine when](#which-machine-when)).
+The first line installs the programs that run VMs, among them libvirt, which devvm
+drives; the second adds you to the group that may use libvirt without `sudo`. Ubuntu
+22.04 has no `virtiofsd` package, so the line goes without it there. The steps are the
+same on 22.04, but devvm's tests have not run VMs on a 22.04 workstation, so what
+happens there is not known from them. Rocky, and what to know on each Ubuntu release, is
+in [Prerequisites](docs/reference.md#prerequisites).
+
+Where `/dev/kvm` does not exist, or you cannot join the group `libvirt`, a container
+machine is the alternative: with Podman run as your own user ("rootless"), it needs
+neither (see [Which machine when](#which-machine-when)).
 
 **2. Install devvm.** It runs from a git clone; `install.sh` links the `devvm` command
 into `~/.local/bin` and needs no root:
@@ -81,8 +122,15 @@ git clone https://github.com/modama-rdm/devvm ~/.local/share/devvm
 ~/.local/share/devvm/install.sh
 ```
 
-`install.sh` says when `~/.local/bin` is not on your `PATH`. On Debian and Ubuntu,
-logging in again puts it there.
+Now log out and in again, once for both steps: the group takes effect at a login, and on
+Debian and Ubuntu a login puts `~/.local/bin` on your `PATH` when the folder exists
+(`install.sh` says when it is not on the `PATH`, and what to add elsewhere). Afterwards
+both of these answer:
+
+```
+groups          # the list includes libvirt
+devvm version
+```
 
 **3. Answer the setup's questions, once.**
 
@@ -97,10 +145,11 @@ It asks for:
   that creates the folder; run that line, then `devvm setup` again.
 - the public key that may log in to the machines. Enter takes the one it found.
 - whether machines are agent machines by default. Answer `n` for these steps: on a first
-  run, Enter means yes. An agent machine is a different kind, made from a Git remote and
-  not from a checkout (see [Which machine when](#which-machine-when)). After a yes,
-  setup also asks for the login of the agent's account, and the next step is
-  `devvm create --no-agent`.
+  run, Enter means yes. An agent machine is a different kind, for an agent that works
+  under an account of its own, such as a bot's GitHub account; it does not use your
+  checkout (see [Which machine when](#which-machine-when)). If you answered yes, setup
+  goes on to ask for the login of that account (Enter: none), and step 4 then needs
+  `devvm create --no-agent`, which makes the ordinary machine of these steps.
 
 Setup ends with the line `Next: in a git checkout of your project, run: devvm create`,
 or names what is still missing first.
@@ -112,14 +161,16 @@ cd ~/src/myproject
 devvm create
 ```
 
+Run the commands of the following steps in this checkout too: devvm acts on the machine
+of the checkout it is run in.
+
 `create` shows the machine's size (8 cores, 16 GB of memory and an 80 GB disk by
 default; Enter keeps a value, a number changes it) and the folders it will share, and
 asks before it makes anything. Then it downloads Debian 13, boots the VM, waits until it
-is set up and takes the snapshot "clean". Later machines reuse the downloaded image.
-Where the host cannot take a snapshot of a running VM with a shared folder (Ubuntu
-24.04), `create` says so and names the commands that take it. Its output includes these lines
-(a sketch from devvm's messages, for a checkout `myproject` on branch `main`; a block on
-test runs follows them):
+is set up and saves that state as the snapshot "clean". Later machines reuse the
+downloaded image. Its output includes these lines (a sketch from devvm's messages, for a
+checkout `myproject` on branch `main`; hints for running a project's tests follow them
+and are left out here):
 
 ```
   shares /home/you/src/myproject at /workspaces/myproject, writable
@@ -132,6 +183,11 @@ myproject-main is ready, with snapshot "clean" to return to. Next, depending on 
 ...
 ```
 
+"Host" in devvm's messages is the workstation. On an Ubuntu 24.04 workstation, a
+snapshot of a running VM with a shared folder cannot be taken: the machine is ready and
+works, `create` says that it has no "clean", and the snapshot is taken while the VM is
+off, with `devvm stop`, `devvm snapshot clean` and `devvm start`.
+
 **5. Put your git identity and Claude Code in.**
 
 ```
@@ -139,10 +195,13 @@ devvm setup-dev
 devvm snapshot dev
 ```
 
-By default `setup-dev` also installs the kaizen plugin, Matt Pocock's skills, OpenSpec
-and tools for terminal screenshots; `devvm setup-dev --parts git,claude` installs only
-the two named, and it prints what it installs before it starts. The snapshot "dev" keeps
-this state, so that a reset does not remove Claude Code.
+`setup-dev` copies your git name and email and installs Claude Code. By default it also
+installs further tools for work with Claude Code: the kaizen plugin, Matt Pocock's
+skills, OpenSpec and tools for terminal screenshots. These steps need none of them;
+`devvm setup-dev --parts git,claude` installs only the first two, and `setup-dev` prints
+what it installs before it starts. The snapshot "dev" keeps this state, so that a reset
+does not remove Claude Code (on Ubuntu 24.04, take it as in step 4: stop, snapshot,
+start).
 
 **6. Log in and work.**
 
@@ -154,8 +213,10 @@ claude
 `devvm ssh` starts in the checkout, at `/workspaces/myproject`. Claude Code asks for a
 login on its first start; that login is stored in the VM only. The VM user has `sudo`
 without a password and may use Docker. Commits made in the VM are in your checkout on
-the host at once; push them upstream from the host, since the VM holds no credentials
-for that.
+the workstation at once; push them upstream from the workstation, since the VM holds no
+credentials for that. The checkout is writable in the VM with its `.git` folder, so a
+git hook written there runs on the workstation at your next commit: see
+[What it does not protect](#what-it-does-not-protect).
 
 **7. Go back to a known state.**
 
@@ -163,10 +224,11 @@ for that.
 devvm reset dev
 ```
 
-`reset` looks for changed files, commits on no remote and stashes in the VM's own
-repositories; where it finds any, it lists them and asks before it reverts the VM to the
-snapshot (`devvm reset` alone goes back to "clean", without Claude Code). The shared
-checkout is not reverted: its files are the host's.
+`reset` reverts the VM to the snapshot (`devvm reset` alone goes back to "clean",
+without Claude Code). Before that it looks into the git repositories in the VM user's
+home folder, those cloned inside the VM, for changed files, commits on no remote and
+stashes; where it finds any, it lists them and asks. The shared checkout is neither
+looked at nor reverted: its files are the workstation's.
 
 **8. Remove the machine** when it is no longer needed:
 
@@ -175,16 +237,19 @@ devvm destroy
 ```
 
 It asks first, then removes the VM, its disk and its snapshots. The downloaded Debian
-image stays for the next machine. `devvm prune` keeps the image that `DEVVM_IMAGE` names
-(Debian 13 by default) and removes other downloaded images once nothing has used them
-for 7 days.
+image stays for the next machine. `devvm prune` keeps the image of the default Linux
+(Debian 13, unless the setting `DEVVM_IMAGE` names another) and removes other downloaded
+images once nothing has used them for 7 days.
 
 ## Which machine when
 
-The backend is chosen when the machine is made (`devvm create --backend podman`, or
-`DEVVM_BACKEND` in the settings) and stays for its life. Most other commands are the
-same for all three; snapshots, `reset`, `save` and `test` with its reset are for VMs
-only.
+Three tools can run the machine, and devvm calls the choice the backend: libvirt, which
+runs VMs with KVM, or one of the container tools Podman and Docker. The backend is
+chosen when the machine is made (`devvm create --backend podman`, or `DEVVM_BACKEND` in
+the settings) and stays for its life. Most other commands are the same for all three;
+snapshots, `reset`, `save` and `test` with its reset are for VMs only. "Host" is the
+workstation that the machine runs on; "rootless" Podman is Podman run by an ordinary
+user, without root.
 
 | | VM (libvirt/KVM, the default) | Podman container | Docker container |
 |---|---|---|---|
@@ -214,14 +279,17 @@ What the machine gets of the workstation is a second choice:
   anything. See [A VM from a remote](docs/reference.md#a-vm-from-a-remote).
 - **An agent machine** (`devvm -n NAME create --agent --from REMOTE`): it shares no
   folder and gets no git identity or key of the user, no forwarded SSH agent and no
-  shared Claude token. `setup-dev` runs the site's own enrolment in it instead, and the
-  machine holds only the credentials that the enrolment brings. See
-  [Agent machines](docs/reference.md#agent-machines).
+  shared Claude token. `setup-dev` runs the site's own enrolment in it instead, which the
+  workstation's settings name, and the machine holds only the credentials that the
+  enrolment brings. See [Agent machines](docs/reference.md#agent-machines).
 
-Guests are Debian 13 (the default), Ubuntu 22.04, 24.04 and 26.04, and Rocky 9 and 10,
-chosen with `create --image ubuntu:24.04` or `DEVVM_IMAGE`; a VM also takes any cloud
-image by its URL with its sha256 and family, a container machine any Debian, Ubuntu or Rocky container
-image. Hosts are Linux on x86_64; devvm does not run on Windows or macOS. See
+The machine's Linux, the guest, is Debian 13 (the default), Ubuntu 22.04, 24.04 or 26.04,
+or Rocky 9 or 10, chosen with `create --image ubuntu:24.04` or the setting
+`DEVVM_IMAGE`. For VMs each is pinned to a dated build of the distribution's image and
+checked by its sha256 after the download; container machines use the distribution's own
+container image. A VM also takes any cloud image by its URL with its sha256 and family,
+a container machine any Debian, Ubuntu or Rocky container image. Hosts are Linux on
+x86_64; devvm does not run on Windows or macOS. See
 [The guest's image](docs/reference.md#the-guests-image).
 
 ## What it does not protect
@@ -243,11 +311,12 @@ image. Hosts are Linux on x86_64; devvm does not run on Windows or macOS. See
 - **A container shares the host's kernel.** A flaw in the kernel that is reachable from
   inside is a way out, which a VM's own kernel would stop. With Docker, the daemon is
   root on the host, and whoever is in the group `docker` can become root.
-- **On hosts with an older virtiofsd** (Ubuntu 22.04 and 24.04) on libvirt's system
-  connection, the default, and where devvm itself runs as root, root in a VM can leave a
-  setuid-root program or a device node in a writable shared folder, the checkout or one
-  of `DEVVM_MOUNTS`. `create`, `start` and `reset` warn there; a machine without
-  writable shared folders, or one made with rootless Podman, avoids it.
+- **On hosts with an older virtiofsd,** the program that serves shared folders to a VM
+  (Ubuntu 22.04 and 24.04), on libvirt's system connection, the default, and where devvm
+  itself runs as root, root in a VM can leave a program that runs as root whoever starts
+  it (setuid-root) or a device file in a writable shared folder, the checkout or one of
+  `DEVVM_MOUNTS`. `create`, `start` and `reset` warn there; a machine without writable
+  shared folders, or one made with rootless Podman, avoids it.
 - **A Claude token given to the machine** can be used by everything that runs there. A
   token of its own for devvm can be revoked separately. See
   [Development with Claude Code](docs/reference.md#development-with-claude-code).
@@ -255,8 +324,8 @@ image. Hosts are Linux on x86_64; devvm does not run on Windows or macOS. See
 ## Everyday commands
 
 devvm acts on the git repository of the current directory, the project, and on the
-machine of its checkout. `devvm help` prints every command with its options, also
-outside a repository.
+machine of its checkout; `-n NAME` names another machine. `devvm help` prints every
+command with its options, also outside a repository.
 
 | Command | What it does |
 |---|---|
@@ -281,16 +350,17 @@ Further, each with its section in the reference:
   checkout across branches. A machine lives until it is destroyed.
   [VM names](docs/reference.md#vm-names-one-per-branch-or-worktree-by-default),
   [Long-lived VMs](docs/reference.md#long-lived-vms)
-- **Test runs.** With `DEVVM_TEST_COMMAND` set in the project, `devvm test` resets the
-  VM to "clean" and runs the tests there; `--no-reset` skips the reset, and is the only
-  form for container machines and for machines made from a remote. [Test runs](docs/reference.md#test-runs)
+- **Running a project's tests.** With `DEVVM_TEST_COMMAND` set in the project,
+  `devvm test` resets the VM to "clean" and runs the tests there; `--no-reset` skips the
+  reset, and is the only form for container machines and for machines made from a
+  remote. [Test runs](docs/reference.md#test-runs)
 - **More folders.** `DEVVM_MOUNTS` shares further host folders, read-only or writable,
   and adds volumes that live in the machine.
   [Shared folders](docs/reference.md#shared-folders)
 - **A project's own setup.** A `.devvm/` folder in the repository carries the project's
-  settings, a provisioning script that runs once in a new machine, and commands of its
-  own, so that colleagues get the same machine; `devvm init` writes a starting file.
-  These files run unasked, like a Makefile: use devvm in repositories that are trusted.
+  settings, a script that sets up a new machine once, and commands of its own, so that
+  colleagues get the same machine; `devvm init` writes a starting file. These files run
+  unasked, like a Makefile: use devvm in repositories that are trusted.
   [Project configuration](docs/reference.md#project-configuration)
 - **Settings and limits.** Settings are variables named `DEVVM_*`, read from devvm's
   defaults, then the user's `~/.config/devvm/site.env`, then the project's
