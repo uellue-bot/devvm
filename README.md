@@ -1,8 +1,9 @@
 # devvm
 
 devvm is one command that makes and manages a separate machine for working on a git
-repository: by default a virtual machine (a whole simulated computer), or a container (a
-walled-off part of the workstation's system) made by Podman or Docker. It lets a coding
+repository: by default a virtual machine (a whole simulated computer, the stronger
+separation), or a container (a walled-off part of the workstation's system) made by
+Podman or Docker. It lets a coding
 agent such as Claude Code, or a project's tests and services, work freely in there, with
 what could do more damage than one is willing to absorb kept out of reach, and without
 first learning how such machines are set up.
@@ -185,6 +186,9 @@ A Linux workstation with an x86-64 processor (the systems devvm downloads are bu
 it), git, and the right to use `sudo` for the installation steps. devvm has install
 lines and checks for Debian 13, Ubuntu 22.04, 24.04 and 26.04, and Rocky 9 and 10; its
 tests with real machines run on Ubuntu 26.04.
+The default virtual machine is given 16 GB of memory and an 80 GB disk, both changeable
+at `create`'s question; for the folder that holds the disks, `devvm setup` names about
+100 GB per virtual machine. What memory the workstation itself needs is not documented.
 The packages do not have to be known beforehand: `devvm setup` prints the line that
 installs them. The full list, and what differs per distribution:
 [Prerequisites](docs/prerequisites.md).
@@ -196,8 +200,10 @@ git clone https://github.com/modama-rdm/devvm ~/.local/share/devvm
 ~/.local/share/devvm/install.sh
 ```
 
-`install.sh` links the `devvm` command into `~/.local/bin`, needs no `sudo`, says so
-when that folder is not on the `PATH`, and ends with `Next: devvm setup`. More:
+`install.sh` links the `devvm` command into `~/.local/bin`, needs no `sudo`, and ends
+with `Next: devvm setup`. When that folder is not on the `PATH`, it says so and prints
+the line to add, for example to `~/.profile`: `PATH="/home/you/.local/bin:$PATH"`, with
+your home folder; log in again afterwards. More:
 [Installation](docs/prerequisites.md#installation).
 
 ### First steps
@@ -213,11 +219,14 @@ says `Nothing was written.` and names the command to run; then you run it again:
   container ([Machines in containers](docs/containers.md)). Podman is the one that
   needs no administrator rights; with the usual Docker installation `create` refuses
   the default, a writable shared checkout ([the barrier](#the-barrier)). For a virtual
-  machine all the same, `devvm create --backend libvirt` names what is missing.
+  machine all the same, `devvm create --backend libvirt` names what is missing. When unsure, take that one:
+  it is devvm's default and the stronger separation.
 - It asks for a folder for the machines' disks and proposes one; Enter takes it. If you
   cannot create that folder, it prints a `sudo install -d ...` line that does.
 - It asks which public ssh key may log in to the machines and proposes one it found. If
-  there is none, it names `ssh-keygen -t ed25519`, which makes one.
+  there is none, it names `ssh-keygen -t ed25519`, which makes one. The key is what
+  devvm logs in to the machines with; if you give it a passphrase, ssh asks for it at
+  login unless the key is loaded (`ssh-add`).
 - It asks `Make VMs agent machines by default? [Y/n]`. **Answer `n`** for the first
   steps described here. An agent machine is a stricter kind, made from a Git remote (a
   repository's address, such as one on GitHub) and not from a checkout (see
@@ -233,8 +242,11 @@ it is set up and prints the next steps.
 
 **3. `devvm setup-dev`** copies your git name and email into the machine and installs
 Claude Code. By default it installs more: the kaizen plugin, Matt Pocock's skills,
-OpenSpec with Node.js, and tools for terminal screenshots.
-`devvm setup-dev --parts git,claude` installs only the two named. More:
+OpenSpec with Node.js, and tools for terminal screenshots. The default is fine for a
+first machine;
+`devvm setup-dev --parts git,claude` installs only the two named. For a virtual machine
+it ends with `Next: devvm ssh, then: claude. Optionally, to keep Claude Code across
+resets:` and the `snapshot` line named below. More:
 [Development with Claude Code](docs/claude-code.md).
 
 **4. `devvm ssh`**, then `claude`. Log in to Claude Code at its first start, as on the
