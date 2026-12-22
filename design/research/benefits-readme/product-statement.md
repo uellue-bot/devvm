@@ -2,7 +2,9 @@ Derived by an agent (the session of the benefits run, Claude Opus 5.5) on 2026-1
 
 # Product statement
 
-**devvm is a command-line tool that gives each git checkout its own Linux machine to work in — a libvirt/KVM virtual machine by default, or a Podman or Docker container — set up with the checkout, Docker and, on request, Claude Code, so that the work and a coding agent can do anything inside it while the workstation's other files, keys and other people's services stay out of its reach.**
+**devvm is a command-line tool that gives each git checkout its own Linux machine to work in — a libvirt/KVM virtual machine by default, or a Podman or Docker container — set up with the checkout, Docker and, on request, Claude Code, so that the work and a coding agent can do anything inside it while the workstation's other files and the user's keys stay out of its reach.**
+
+(Corrected in step 10: the first wording said "and other people's services"; the machine's network is not restricted, `defaults.env` 43, so services reachable over the network are in reach. devvm's commands act only on the named machine; that is A4, not isolation.)
 
 - "command-line tool", "each git checkout its own machine": one machine per checkout, named `<repo>-<branch>` (inventory C, `devvm` 1069-1106).
 - "libvirt/KVM … by default, or Podman or Docker": `--backend`, `DEVVM_BACKEND`, default libvirt (variants.md, backend axis; `defaults.env`).
