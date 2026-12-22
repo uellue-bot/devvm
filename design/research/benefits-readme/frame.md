@@ -1,0 +1,10 @@
+Derived by an agent (the session of the benefits run, Claude Opus 5.5) on 2026-12-22 from commit f9c3479 of modama-rdm/devvm main; valid for that commit; not a source. A later run checks it against the code before reusing it.
+
+# Frame (proposal; the owner was not reachable to confirm it)
+
+- **The text:** `README.md` of devvm, at the root of the public repository modama-rdm/devvm on GitHub. GitHub shows it below the file list: it is the first thing a visitor of the repository reads, and the link the owner hands to a colleague ("I hand them the link to devvm and werkstatt", owner-notes.md).
+- **Public:** yes (public repository, MIT licence, `LICENSE`).
+- **What a README there does as a text:** say what devvm is and whom it is for; installing (prerequisites, `install.sh`, `devvm setup`); first steps (create a machine, log in, work, reset, destroy); options and settings (in outline, with links); updating (`devvm update`, versions); developing devvm (tests, CI, hooks); licence. The current text does all of these except the licence line, which the new one adds; it has no contact or help line either (the issue tracker is the natural place; added only as a link).
+- **Length:** not taken from the old text (about 12,600 words, 1,236 lines). The first screen is short (at most about 300 words). The README holds what a reader needs to decide and to get started; reference (every option, every case, every backend's limits, the security discussion in detail, project configuration, agent machines in detail, developing devvm) moves to documents of its own under `docs/`, named in the outline (step 9).
+- **What is carried over:** the current text's facts go to the inventory to be verified. Its opening ("libvirt/KVM virtual machines for development and tests …"), order and account of the product are not carried over.
+- **Constraint found in the code:** devvm's own messages cite README sections by name ("Machines in containers", "Agent machines", "The guest's image", "Development with Claude Code", "A VM from a remote", "Shared folders" and others); a move of those sections changes the messages or is listed in the hand-over (step 9).
