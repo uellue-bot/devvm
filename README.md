@@ -75,21 +75,20 @@ read is in its own output, its help and this README.
 
 Its author ran a coding agent directly on the workstation, then in a development
 container, and had used virtual machines through a graphical manager. The existing tools
-were, in the author's words, too general and "actually too capable": "I need to know and
-understand what I want from them, how to use them for the purpose of working on code
-reasonably safely." A container was limiting for a project that brings up services of its
-own. What was wanted instead: "some VM that works", with "my repo and its
-dependencies, Claude, and tools to manage the VM life cycle".
+were too general and, for this purpose, too capable: one has to know what one wants from
+them and how to use them to work on code reasonably safely. A container was limiting for
+a project that brings up services of its own. What was wanted instead was a virtual
+machine that simply works, with the repository and its dependencies, Claude, and tools
+for the machine's life cycle.
 
-The author gives two reasons for it. One is the barrier: "mere instructions are a weak
-safeguard", and an agent needs to be surrounded "with barriers so that one can let it
-loose and not watch everything it does". The other is the ease: one command for virtual
-machines and for Podman and Docker containers, a GPU passed in "just like this", and a
-set-up with which one can "get started with development right off the bat".
+There are two reasons for it. One is the barrier: instructions alone are a weak
+safeguard, and an agent that is to work unwatched needs barriers around it that hold
+whatever it does. The other is the ease: one command for virtual machines and for Podman
+and Docker containers, a GPU passed into a container with one option, and a set-up in which
+development can start at once.
 
-The author expects that most people will keep running agents directly on their
-workstation unless there is "a very easy path to run them in isolation without needing
-to be an IT systems engineer". devvm is meant as that path.
+Most people will keep running agents directly on their workstation unless isolating them
+is very easy and asks for no systems engineering. devvm is meant as that easy path.
 
 ### The barrier
 
@@ -285,7 +284,7 @@ repository: [Upgrading](docs/configuration.md#upgrading-from-the-version-in-the-
   entries for the user in `/etc/subuid` and `/etc/subgid`
   ([Prerequisites](docs/prerequisites.md)); and `--gpu` gives it the workstation's
   NVIDIA GPUs without taking them from other users (this needs the NVIDIA Container
-  Toolkit). The author names a container as the choice "if I want to go easy on RAM";
+  Toolkit). devvm's author chooses a container when memory is short;
   devvm sets the same memory limit for both. A container is the weaker
   separation, has no snapshots and no Docker inside. `--gpu` for virtual machines is not
   built: `create` refuses it and names the container way.
