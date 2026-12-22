@@ -1,0 +1,27 @@
+# Brief: what devvm spares (step 7, the walker)
+
+First read `/home/dev/devvm/.worktrees/why-c/design/research/benefits-readme/briefs/00-rules.md`; it holds for you.
+
+Compare doing one task with devvm and without it.
+
+**The task:** on a Linux workstation with a git checkout of one's project, get a machine apart from the workstation in which a coding agent (Claude Code) can work on that repository. The end the person would recognise: "I am logged in to a new machine, my repository is there, Claude Code starts in it; and I know how to see what is running, how to stop it and how to remove it again." **The goal it serves:** what the agent does in there cannot damage the workstation or other people's work on it, and does not have the person's credentials (ssh keys, tokens, the login to their accounts), so that the person need not watch every step. A step can reach the end and undo the goal.
+
+**The person doing it** (profile, not confirmed by the owner: "not on record" beyond their notes): a researcher or research software engineer who lets a coding agent work directly on their Linux workstation today, has become uneasy about it, and is not ready to become an expert in containers or virtualisation. Knows: git (clone, branch, commit, push), a shell, ssh with a key, installing packages with `apt` or `dnf` when told the line, what a virtual machine and a container are as ideas, Claude Code from use. Has: a Linux workstation (Debian 13) or a remote Linux host reached by shell, with `sudo`; a git repository. Has never: created a virtual machine from the command line; written a libvirt domain definition, a cloud-init file, a Dockerfile or a `devcontainer.json`; set up a network, a shared folder or an ssh login for a machine they made; managed snapshots. Treat everything in "has never" as unknown to them: use a command only after finding it in a source this person could reach, and name that source.
+
+Read `/home/dev/skills/.worktrees/run-v2/plugins/kaizen/references/load-indicators.md` and count as it says. What was prepared and is not counted: nothing; the packages each way needs are part of its steps.
+
+For each of these ways without the product, write the steps this person takes to reach the task's end, from that tool's own documentation or help (name the page or command for every step); do not write steps from memory, and where you could not find a step's source, say so. Include what the person has to find out before the first step.
+
+- **A** libvirt by hand, from a shell: `virt-install`, `virsh`, a cloud image (man pages and `--help` of the tools installed here; libvirt.org, the pages of virt-install and of cloud-init's own documentation, Debian's cloud image pages).
+- **B** a development container: the `devcontainer` CLI or the editor's extension with Docker (containers.dev, the CLI's help, Docker's own documentation for `docker ps`, stop, rm, prune).
+- **C** a container by hand with Podman or Docker (`podman --help`, `docker --help`, their man pages and own documentation).
+- **D** libvirt through its graphical manager virt-manager (virt-manager.org; note what it needs when the host is reached by shell only).
+- **E** staying as it is: the agent directly on the workstation (no steps; say which of the goal's parts it gives up).
+
+You may fetch web pages of these tools' own documentation only (libvirt.org, virt-manager.org, cloud-init's documentation, debian.org and its cloud image pages, containers.dev, docs.docker.com, docs.podman.io, code.claude.com or docs.anthropic.com for installing Claude Code), and run their help and man pages here. No search engine results as a source, no blogs. Do not create or start anything.
+
+Then the same task with devvm, from its help (`./devvm --help`) and its code (`devvm`, `install.sh`, `defaults.env`, `guest/`, `cloud-init/`, `container/`), not from `README.md` (do not read it, nor `design/`), counted by the same rules, for its default (a libvirt VM with the checkout shared) and, shorter, for `--backend podman`: where the product itself adds an event (a question it asks before its text explains the term, a default that makes a later step fail, a default that undoes part of the goal), list it apart, with its source (`file:line`).
+
+Write `/home/dev/devvm/.worktrees/why-c/design/research/benefits-readme/spares.md`: per way, the steps with their sources and the two questions per step, then the indicator table (intrinsic and extraneous marked, the soft scale by its rule, with the sentence that the level and the kinds of event carry and a single count does not); then one table with a row per question the task poses (which system runs in the machine, how big it is, how to log in, how the repository gets in, how the agent gets in, what of mine the machine can reach, which one is mine among those running, how to go back to a clean state, what to remove afterwards, …), each row with an id (`S1`, `S2`, …): the question; how each way without the product meets it, with the source; how devvm settles it (a default, a command, a check), with the source (`file:line`) and the variants it holds for, or "not settled"; the indicator. Word each question as that person would ask it, without a term of any of the tools. Label everything "on paper" (nothing is run in this task except help texts). Keep the file under about 500 lines.
+
+Final message: the indicator table per way, the five rows where devvm removes most, and the events devvm adds.

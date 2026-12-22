@@ -1,0 +1,35 @@
+# Brief: drafter (step 10)
+
+First read `/home/dev/devvm/.worktrees/why-c/design/research/benefits-readme/briefs/00-rules.md`; it holds for you.
+
+Write the README of devvm: `/home/dev/devvm/.worktrees/why-c/README.md` (replace the file's whole content). Read `/home/dev/devvm/.worktrees/why-c/design/research/benefits-readme/product-statement.md`, `/home/dev/devvm/.worktrees/why-c/design/research/benefits-readme/why.md`, `/home/dev/devvm/.worktrees/why-c/design/research/benefits-readme/spares.md`, `/home/dev/devvm/.worktrees/why-c/design/research/benefits-readme/readers.md`, `/home/dev/devvm/.worktrees/why-c/design/research/benefits-readme/arguments.md` (the pressure points, in its order: the F rows, then the C rows, then V and A; the E rows are events the product adds, each to be said where the reader meets it) with `/home/dev/devvm/.worktrees/why-c/design/research/benefits-readme/arguments-checked.md` (the corrections of two checkers: where it corrects a row, the correction holds), `/home/dev/devvm/.worktrees/why-c/design/research/benefits-readme/outline.md`, `/home/dev/devvm/.worktrees/why-c/design/research/benefits-readme/inventory.md`, and the current text as a source of examples and of facts the inventory confirms: it now lies, moved, in the documents under `/home/dev/devvm/.worktrees/why-c/docs/` (the README before this run: `git show upstream/main:README.md`). There is no glossary; use the words of `./devvm --help`. Write the text anew. Do not rewrite the documents under `docs/`: they are moved and corrected, and you only link them.
+
+Write for the reader who lives in the before (R1 in the readers file): someone who lets a coding agent work directly on their Linux workstation, has become uneasy about it, and knows git, a shell, ssh with a key and installing packages when told the line; they have never made a virtual machine from the command line, written a configuration for one, or set up a login, a shared folder or a network for a machine. A term they do not know is explained where it first appears or left out of the first screen.
+
+The first screen is the text before the second heading, at most about 250 words, in this order: what devvm is and what it is for, as the product statement says it (P1, P2), its variants named once in that sentence; whom it is for; what that reader does today without it and what of that the product takes off them, from the why and the first rows of what it spares, each with the mechanism; then the smallest real example or where the first steps start. A claim that holds for the default says "by default"; the body carries each claim's scope. No term of another tool on the first screen (no command, option or file name of the alternatives; the names libvirt, Podman and Docker may appear once, as names), and none of devvm's own terms that the reader does not know, unless explained in the same sentence.
+
+After it, the sections of the outline, in its order, with the headings the outline says are kept; detail grows downward, and a reader can stop after each section with something whole. Where the text compares with the alternatives (what it spares), word each row as the reader's question and what they would have to do, not as the other tools' commands: the reader has never used them. Say there that the comparison was made on paper, from the tools' own documentation. Aim at 1 500 to 2 200 words in all.
+
+State no motive of the author's that the why does not carry as `[answered]`, `[relayed]` or `[record]`: use those lines in their sense, and where the text says why the product exists, keep to them. A `[derived]` line may appear as what the product does and what that spares, never as what its author wanted. Do not name the owner's colleagues, the institute, or the project "modama"; do not quote the owner.
+
+It does what the frame lists: says what devvm is; prerequisites; installing; first steps (`setup`, `create`, `ssh`); the options and variants (in short, with links to `docs/`); updating; how devvm is developed and tested; the licence (MIT, the file `LICENSE`); contact (the repository's tracker, https://github.com/modama-rdm/devvm/issues). Facts, commands and links come from the inventory and the code, not from memory and not from the current text alone: check each command against `./devvm --help` (you may run it) and each default against `defaults.env`. Only built items read as available. The project checks the text with `tests/run.sh private lint unit` (do not run it; the session does). Examples are real; output only from a source (the code's own messages) or as a sketch marked as such. Wrap lines at about 92 characters, as the repository's texts do.
+
+The tone:
+
+
+It holds in both forms, and the drafter's brief carries it:
+
+- The text's subject is the product as the product statement describes it. A benefit that holds for one variant names that variant as its subject or condition ("With the default backend, …"); the first screen says which variants exist before it says what one of them gives.
+- Describe what the product does and what each mechanism is for, in the third person: "The machine gets none of the host's credentials, so that a session that is tricked cannot act as its owner." Each benefit is the purpose or effect of a mechanism, shown with its example.
+- "You" only in steps the reader follows (installing, first steps).
+- Plain claims, each with its basis: speed, security or privacy only with the mechanism or measurement behind it; "ensure", "guarantee", "never", "always" and superlatives only where the code makes them true (Google's style guide, "Avoid excessive claims"); no rhetorical questions or calls to action.
+- Mostly gains. Fear only for a big, obvious risk, paired with how the product avoids it.
+- Say what the reader does today without the product, plainly and without mocking it, and what of that the product takes off them: the decision it has made, the step it does, the thing it keeps out of reach.
+- Why the product exists and what its author wanted is said only from the why's first-hand, relayed and record lines. What the session derived reads as what the product does, never as what someone wanted.
+- Write for the reader who knows least among those the text is for: a term they do not know is explained where it first appears, or kept off the first screen.
+- Show, don't tell: real commands and examples, checked against the code; output only from a source, or as a sketch marked as such.
+- Only what is built reads as available; what is specified is named as coming, and a proposal stays out.
+- A pressure point is struck by what comes first, by the choice of word, by the example, and sometimes plainly; never all of them on one line.
+
+
+Write `/home/dev/devvm/.worktrees/why-c/README.md`, and beside the research files `/home/dev/devvm/.worktrees/why-c/design/research/benefits-readme/draft-notes.md` with each fact of the old text's first screen and "Usage" that you left out and why, and each place where you were unsure of a fact. Final message: word count, headings, which pressure points the first screen carries.
