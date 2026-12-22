@@ -1,1236 +1,400 @@
 # devvm
 
-libvirt/KVM virtual machines for development and tests, quick to create, reset and
-destroy, and as long-lived as you like. By default there is one per git branch or
-worktree, set up for working in the checkout from inside the VM, also with Claude Code.
-Like a devcontainer, but a whole machine: for Docker Compose orchestration
-(membership in the host's `docker` group is effectively root), privileged containers,
-kernel and system settings, system-wide installs, or a coding agent that should be free
-to do all of that, where its mistakes do not hit the host system.
+devvm is a command-line tool that gets an isolated machine up for working on a git
+repository with a coding agent, with little to set up: one command makes the machine, a
+second puts Claude Code and its tools into it, and a few more start, stop, list and
+remove machines by names one can read. By default the machine is a virtual machine, a
+Debian 13 system of its own run by libvirt/KVM (Linux's own virtualisation), one per
+branch, with the repository's folder shared into it; with one option it is a Podman or
+Docker container instead, which with a further option can use the computer's NVIDIA
+GPUs. Other kinds (another system inside, nothing shared, an agent machine):
+[Which kind of machine](#which-kind-of-machine).
 
-The VMs run Debian 13 with Docker, or Ubuntu or Rocky (see "The guest's image"). As in a devcontainer, the checkout is shared into
-the VM read-write, at `/workspaces/<folder name>`; further host folders and VM-local
-volumes can be added. Alternatively, a VM gets commits pushed from the host repository
-and shares nothing with the host. No host credentials are passed to the VM, except a
-Claude Code token if you opt in (see [Development with Claude Code](#development-with-claude-code)).
+It is for people who work with coding agents on a Linux computer and are not
+virtualisation or container experts.
 
-`devvm` acts on the git repository of the current directory, the *project*. A project
-can carry its own settings, provisioning and commands in a `.devvm/` folder, see
-[Project configuration](#project-configuration).
+An agent run directly on the workstation can reach every file its user can edit. In a
+devvm machine it reaches that machine's disk, the network and, by default, the
+repository's folder, and none of the workstation's private keys or logins. Making such a
+machine by hand means choosing a system to download, composing its options and finding
+out how to log in; devvm has made those choices, does those steps, and names a machine
+made in a repository's folder after repository and branch.
 
-## Prerequisites
+```
+cd myproject
+devvm create       # make this branch's machine
+devvm setup-dev    # put Claude Code into it
+devvm ssh          # log in; then: claude
+```
 
-- KVM, libvirt, `virt-install`, `qemu-img` and `setfacl` on the host, and `virtiofsd`
-  for shared folders. Hosts of Debian 13, Ubuntu 22.04, 24.04 and 26.04 and Rocky 9 and
-  10 are supported:
-  - Debian and Ubuntu: `sudo apt install qemu-system-x86 qemu-utils libvirt-daemon-system virtinst virtiofsd acl`
-    (`qemu-img` is in `qemu-utils`, which `qemu-system-x86` only recommends; Ubuntu
-    22.04 has no `virtiofsd` package, its QEMU brings the old one: leave it out there).
-    On Ubuntu 24.04 (22.04 not tried), QEMU cannot take a live snapshot of a VM with a
-    shared folder: `snapshot` refuses and names the commands to take it while the VM is off,
-    and `create` leaves the VM without "clean" and says so.
-  - Rocky: `sudo dnf install qemu-kvm qemu-img libvirt virt-install virtiofsd acl`, then
-    `sudo systemctl start virtqemud.socket virtnetworkd.socket virtstoraged.socket`
-    (the install enables them for the next boot only). With SELinux enforcing, keep
-    the pool under `/var/lib/libvirt/images`; elsewhere `devvm setup` prints the
-    `semanage` and `restorecon` lines that label it.
-  - A host that also runs Docker, with libvirt's nftables backend (Rocky 10): Docker
-    sets the forward policy to drop, and the VMs reach nothing beyond the host
-    (cloud-init then fails at its packages). Allow the traffic of libvirt's bridge
-    once per boot:
-    `sudo iptables -I DOCKER-USER -i virbr0 -j ACCEPT` and
-    `sudo iptables -I DOCKER-USER -o virbr0 -m conntrack --ctstate RELATED,ESTABLISHED -j ACCEPT`
-    (Docker's documentation, docs.docker.com/engine/network/firewall-iptables/,
-    "Allow forwarding between host interfaces", read 2026-12-12).
-- Membership in the `libvirt` group, so that `devvm` needs no `sudo`:
-  `sudo usermod -aG libvirt $USER`, then log in again. `devvm setup` and every
-  command that uses libvirt check both and print what is missing in the order to fix
-  it: the install first (the group `libvirt` exists only after it), then the group,
-  then `devvm setup` when it has not run yet; `setup` stops before its questions while
-  the packages are missing, unless Podman or Docker is installed (it then offers the pool
-  `~/.local/state/devvm`). Where libvirt is installed but not running, they name the
-  command that starts it. Running `devvm` with `sudo` works as well; files and SSH then
-  still belong to the invoking user.
-- For machines in containers instead (optional, see
-  [Machines in containers](#machines-in-containers)): rootless Podman
-  (`apt install podman`, with entries for your user in `/etc/subuid` and `/etc/subgid`),
-  or Docker (`apt install docker.io`, and membership in the group `docker`, which is as
-  good as root on the host). On a host with only Podman or Docker, libvirt is not needed:
-  `devvm ls` says that it did not ask libvirt, and only `create --backend libvirt`
-  names what is missing. For `create --gpu`: the NVIDIA Container Toolkit.
+Installing and the one-time setup come first: [Getting started](#getting-started).
 
-## Installation
+## What it takes without devvm
 
-devvm runs from a git clone; `install.sh` links the `devvm` command into
-`~/.local/bin`:
+The table follows one task: a coding agent works on a repository in a machine apart from
+the workstation, so that what it does there cannot damage the workstation or other
+people's things on it. Each row is a question the task poses and what answering it takes
+in four ways: the agent directly on the workstation; a devcontainer (a container that an
+editor builds from a configuration file in the repository); a virtual machine set up by
+hand with Linux's own tools; and devvm with its default, a virtual machine with the
+checkout (the repository's folder on the workstation) shared into it.
+
+| The question | Agent on the workstation | A devcontainer | A virtual machine by hand | devvm |
+|---|---|---|---|---|
+| Where does the separate machine come from? | There is none. | Install Docker and an editor extension, then write a configuration file. | Compose one command with about ten options from the manual. | One command, `devvm create`. |
+| Which system runs inside, and is the download the right one? | Does not arise. | Name a base system in the configuration file. | Choose a release, a variant and a file among several, and compare its checksum by hand. | Debian 13 unless another is named. For a virtual machine it is a dated build whose checksum devvm compares; a download that differs is not used. |
+| How do I get in? | Already there. | Through the editor's terminal. | Find the machine's address and the account's name, accept a key that cannot be checked against anything, and wait without a sign that the machine is ready. | `devvm ssh`. `create` returns when the machine is ready, and the key that identifies the machine is made on the workstation and checked at every connection. |
+| How does my repository get in, and are the files still mine? | It is there. | The tool puts it in; changes appear directly on the workstation. | Decide between a clone and a shared folder; for the folder, change the machine's definition and attach it inside by hand. Whose files they then are is not said. | Shared at `/workspaces/<folder>` by default. The account inside has the person's user id, so files have the same owner on both sides. |
+| How does the agent get in there? | It is there. | A line in the configuration file; the sign-in is lost at every rebuild unless two further settings are made. | Install it inside with its own installer. | `devvm setup-dev`. |
+| What can the agent reach? | Every file its user can edit and every server its user can reach. | The container, the repository and the network. On the way, the documented steps add the person to a group that Docker's documentation says grants root-level rights on the workstation. | Nothing on the way says. With the system's libvirt (the one all users of the computer share), a shared folder is served with root's rights, which a program in the machine can use to leave a file that runs as root on the workstation. | The machine's disk, the shared folders and the network; no private key or login of the workstation unless the person opts in. Shared folders are served as the person, not as root, or devvm warns. The limits are under [What devvm does not protect](#what-devvm-does-not-protect). |
+| What is running, and which one is mine? | Does not arise. | The editor's list; from a shell, a list of ids of every container on the computer. | A list of every user's machines, without a mark. | `devvm ls`: one table, names made of repository and branch, `*` on the machine of this checkout. |
+| How do I go back to a clean state? | Not possible. | Rebuild the container. | Take a snapshot at the start by hand, and return to it by hand. | Virtual machines: `create` takes a snapshot named "clean", and `devvm reset` returns to it after listing work that is not pushed. Containers have no snapshots. |
+| How do I get rid of it, and what stays? | Does not arise. | Remove the container in the editor's list; images and volumes stay. | Remove it by a typed name together with its storage; the download and the key's entry stay. | `devvm destroy` asks, removes the machine with its disk, snapshots and volumes and prints what it removed. The downloaded system and the machine's key stay, as `devvm --help` says. |
+| What do I have to install and be allowed to do first? | Nothing. | Docker, by its own instructions, and membership in Docker's group. | Packages and access rights; the pages of the tools' documentation read for this comparison do not name them. | The packages, the group `libvirt` and the folder for the machines' disks, each set up once with administrator rights; devvm prints the line for each when it is missing. A container made with rootless Podman needs no group. |
+
+This comparison was counted on paper, from the tools' own documentation and devvm's code;
+no machine was made for it. Two cells of the devcontainer column, the list of ids and
+what stays after removal, rest on the author's own account, not on documentation. Set up
+by hand, the task needed five ideas that this reader lacks, seven lookups outside the
+tools' documentation and five values to carry from one step to the next; with devvm it
+needed none, one lookup in devvm's own documentation, and none. devvm itself cost two
+decisions without a default and three recoveries (a stop, then a second try), each with
+the fix named in the message. The kinds of difference carry more than any single number.
+The count, with its sources and weak spots, is in
+[design/research/benefits-readme/spares.md](design/research/benefits-readme/spares.md).
+
+devvm began as a script that brought up a virtual machine for one project. Its author
+had run agents directly on the workstation, then in a devcontainer, and then looked at
+setting up virtual machines by hand. The author's finding was that these tools are more
+general and more capable than this task needs: one has to know what one wants from them,
+and how to use them, before working on code with them is reasonably safe. devvm is that
+knowledge fixed in a
+tool for one purpose, meant as a path easy enough that colleagues take it instead of
+running agents directly on the workstation.
+
+## Getting started
+
+The basic case: a virtual machine for one repository, on a workstation with Debian or
+Ubuntu and hardware virtualisation (KVM). For Rocky, and for each system's particulars,
+see [Prerequisites](docs/install.md#prerequisites).
+
+**1. What the computer needs.** The virtualisation packages:
+
+```
+sudo apt install qemu-system-x86 qemu-utils libvirt-daemon-system virtinst virtiofsd acl
+```
+
+(On Ubuntu 22.04 leave out `virtiofsd`: it has no such package.) Then membership in the
+group `libvirt`, so that devvm needs no `sudo` afterwards:
+
+```
+sudo usermod -aG libvirt $USER
+```
+
+Log in again for the group to count; `id -nG` then lists `libvirt`. devvm logs in to its machines with an SSH key; if
+`~/.ssh` holds no file `id_*.pub`, make one with `ssh-keygen -t ed25519`. If the
+packages are missing, `devvm setup` stops and prints the install line and the group
+line, unless Podman or Docker is installed (see the end of this section). If only the
+group or the key is missing, it says so with the line to run.
+
+**2. Install devvm.** It runs from a git clone; `install.sh` links the command into
+`~/.local/bin` and needs no administrator rights:
 
 ```
 git clone https://github.com/modama-rdm/devvm ~/.local/share/devvm
 ~/.local/share/devvm/install.sh
-devvm setup
 ```
 
-On Ubuntu and Debian, `~/.profile` puts `~/.local/bin` on the PATH of login shells
-only, and only if the folder existed at login: log in again after the first install.
-A command over ssh (`ssh HOST devvm …`) reads no `~/.profile`; call
-`~/.local/bin/devvm` there.
+If `~/.local/bin` is not on your `PATH`, `install.sh` prints the line to add. When
+`devvm --version` prints a commit and its date, the command is installed.
 
-`devvm update` pulls the latest version into the clone (`git pull --ff-only`), and
-`devvm version` shows the installed one. `devvm --version` prints the commit devvm runs
-from, that commit's date, and whether it is a release (the tip of `stable` of `origin`
-or an ancestor of it) or a candidate, from the clone's own refs and without the network:
-the release `werkstatt-update` took last, else `origin/stable` as the clone last fetched
-it (`werkstatt-update --status` asks GitHub). For a fixed version, check out a tag in the
-clone. `devvm` finds its own files (`defaults.env`, `cloud-init/`, `guest/`) next to
-itself, also through the symlink; it acts on the repository of the current directory,
-not on its own clone.
+**3. Run `devvm setup`, once.** It asks three questions and writes the answers to
+`~/.config/devvm/site.env`:
 
-## Configuration
+- *The folder for the machines' disks.* It offers `/var/lib/libvirt/images/devvm`, which
+  your account cannot create. Press Enter and answer the two questions below; setup then
+  stops, has written nothing, and prints a line starting with `sudo install -d` that
+  creates the folder for you. Run that line, then `devvm setup` again, and give the same
+  three answers. The question's own text asks for about 100 GB of free space per machine.
+- *The public key that may log in.* It offers the first one it finds in `~/.ssh`. Press
+  Enter.
+- *"Make VMs agent machines by default? [Y/n]"* **Answer `n`.** An agent machine is a
+  stricter kind that is not made from the folder you stand in: it clones its work from a
+  Git server itself ([Which kind of machine](#which-kind-of-machine)). Enter means yes
+  as long as setup has written nothing, so also on the second run, and `devvm create`
+  then refuses in your repository and names `devvm create --no-agent`. To change the
+  answer later, run `devvm setup` again.
 
-Settings are shell variables named `DEVVM_*`, the same in the files and in the
-environment. They are read in this order, later ones win:
+A setup that is complete ends with the line "in a git checkout of your project, run:
+devvm create".
 
-1. `defaults.env` next to `devvm`: generic defaults (image, sizing, network,
-   packages)
-2. `~/.config/devvm/site.env` of the invoking user, for all projects:
-   `DEVVM_POOL_DIR` for images and disks, `DEVVM_SSH_PUBKEY_FILE`, the key that may
-   log in (devvm uses the private key beside it, the same path without `.pub`; if that
-   is missing, the key must be in `~/.ssh` or in ssh-agent), and the site's limits
-   (below). Create it once: `devvm setup`, which also asks whether VMs are agent
-   machines by default (`DEVVM_AGENT_DEFAULT`) and, if so, the login of the account they
-   work as (`DEVVM_AGENT_ACCOUNT`; see "Agent machines"). Run it again to change these
-   answers: it offers the values in the file, keeps every other line as it is, writes
-   once at the end and says which lines changed, or that nothing did. With the answers
-   on standard input (no terminal), an empty line or none takes the offered value. A
-   path you type must be absolute, without `'`, whitespace or control characters; setup
-   writes the values in single quotes, and refuses a link at `site.env` (it writes only
-   a file of its own). Setup needs a public key: without one in `~/.ssh`, it says so
-   before it asks for the key; make one with `ssh-keygen -t ed25519` and run
-   `devvm setup` again. When setup stops early (no key, an answer it cannot take, a pool
-   folder it cannot create or write to), it says that the setup did not complete, why, that nothing
-   was written, and what to do.
-3. `.devvm/config.env` of the project, if present
-4. the environment, per command: `DEVVM_RAM_MB=32768 devvm create`. Under `sudo`, pass
-   them after `sudo`: `sudo DEVVM_RAM_MB=32768 devvm create`.
-
-A project can thus override the site's settings, and a command the project's. The
-exception are the site's limits: `DEVVM_MAX_VCPUS`, `DEVVM_MAX_RAM_MB` and
-`DEVVM_MAX_DISK_GB` in `site.env` (or the environment) cap the size of a VM, to keep
-the host from running out of resources. `create` refuses a larger VM and says which
-limit it exceeds; a project's `config.env` cannot raise them. By default there is no
-limit. `create` shows the size of the VM it will make: cores, memory and disk, each
-with where its value comes from (site settings, the project's definition, the
-environment, or the default). At a terminal it asks for each value (Enter keeps it, a
-value above a limit is asked again) and then whether to make the VM with that size;
-anything but `y` makes nothing. Without a terminal it takes the values as shown and
-says so. `werkstatt create` runs `devvm create` with its own terminal, so the question
-comes once, from devvm.
-
-`DEVVM_POOL_DIR` needs about 100 GB of free space per VM, must be writable by you and
-traversable by the `libvirt-qemu` user, which includes every folder above it: under a
-home folder of mode 0700, run `chmod o+x` on that folder or put the pool outside the home
-folder (`setup` names the first folder that others cannot search, and `create` stops
-there before it downloads anything). `setup` creates the
-pool or tells you how.
-
-### The guest's image
-
-The VMs run Debian 13 unless you name another guest: `devvm create --image ubuntu:24.04`
-for one VM, or `DEVVM_IMAGE=rocky:9` in the project's `config.env` or in `site.env`.
-`--image` wins over `DEVVM_IMAGE`. A SPEC is one of:
-
-- a short name of the table [`images`](images): `debian:13`, `ubuntu:22.04`,
-  `ubuntu:24.04`, `ubuntu:26.04`, `rocky:9`, `rocky:10`. Each is pinned to a dated build
-  of the distribution's cloud image and its sha256, so that test runs are reproducible;
-- any cloud image (qcow2) by URL, with its checksum and family after `#`:
-  `https://…qcow2#sha256=HEX&family=debian|ubuntu|el[&osinfo=ID]`. The family decides the
-  package names and the package tool in the VM; `osinfo` is virt-install's id
-  (default `linux2024`). A server that needs a login gets it from `~/.netrc`; a URL
-  with a user or password in it is refused, since it would show in messages and settings.
-
-`devvm images` lists the short names; `devvm images SPEC` checks a SPEC as create would
-and says what it names, without making or downloading anything.
-
-A download whose sha256 differs is not used. Base images are stored in
-`DEVVM_POOL_DIR/base/` by their checksum, so two names of the same file share it. Where
-the host's virt-install does not know the image's osinfo id, create uses `linux2024` and
-says so. `devvm prune` deletes downloaded images that no VM uses any more, that the
-current setting does not name and that were not downloaded or used in the last 7 days
-(another checkout's devvm, of another version, may share the pool). The variables `DEVVM_IMAGE_RELEASE`,
-`DEVVM_IMAGE_BASE_URL`, `DEVVM_IMAGE_VARIANT` and `DEVVM_OS_VARIANT` of earlier versions
-are no longer read; create stops while one is set. A new entry of the table, or a newer
-build: `tools/image-entry` prints its line.
-
-To address a VM other than the one of this checkout, give its name with `-n`:
-`devvm -n myproject-test status`.
-
-## Usage
+**4. Make the machine.** In your repository's folder:
 
 ```
-devvm ls          # every machine on this host; * marks the one of this checkout
-devvm create      # download and verify the base image, create and boot the VM, wait for
-                  # cloud-init and the project's provisioning, snapshot "clean"
-devvm ssh         # log in
-devvm reset       # revert to "clean"; lists unpushed work in the VM first and asks, -y in scripts
-devvm destroy     # remove VM, disk and snapshots; asks first, -y in scripts
+devvm create
 ```
 
-`create` reports what it waits for and prints the next steps, for interactive work and
-for test runs. `create --no-wait` returns once the VM is booting; then `devvm wait` and
-`devvm snapshot` complete it. If your SSH key has a passphrase and is not loaded in
-ssh-agent, `wait` asks for it once; `ssh-add` avoids the prompts of later commands.
+It shows the size of the machine (8 processor cores, 16384 MB of memory and an 80 GB disk
+unless your settings say otherwise) and asks for each value: Enter keeps it, a number
+changes it. The offered sizes do not look at what the computer has; on a small one, type
+smaller numbers. Then it asks once whether to make the machine; Enter says yes. It says
+which folders it shares and whether they are writable: by default your repository's
+folder, writable for every program in the machine, the agent included
+([What devvm does not protect](#what-devvm-does-not-protect) says what follows from
+that). It downloads Debian 13, starts the machine and waits until the system inside has installed
+its packages, which devvm's own message calls "usually a few minutes". It ends with
+`<name> is ready, with snapshot "clean" to return to` and the next commands. (A snapshot
+is the machine's saved state. On a workstation with Ubuntu 24.04, `create` cannot take
+one while a folder is shared; it says so, with the three commands that take it.)
 
-`devvm` without arguments lists all commands, including those of the project. The VM
-sits on libvirt's NAT network. Ports are reachable from the host at the VM's address
-(`devvm ip`), or via SSH port forwarding (`devvm ssh -L 8080:localhost:8080`).
+If Docker is installed and your account is not in Docker's group, `create` refuses also
+for a virtual machine: it cannot check that Docker holds no machine of the same name.
+Its message names two ways on: joining Docker's group, which it calls as good as root on
+the computer, or a `DEVVM_CONTAINER_TOOLS` line for `site.env` that leaves Docker out of
+devvm.
 
-Snapshots: `devvm snapshot NAME` creates one (default name "clean"; an existing name is
-refused), `snapshot -u NAME` brings an existing one up to the VM's current state,
-`snapshot -l` lists them with their creation time, `snapshot -d NAME...` deletes
-them. `devvm ls` shows the snapshot names per VM. Where QEMU cannot take a live
-snapshot of a VM with a shared folder (Ubuntu 24.04, see "Prerequisites"), `snapshot`
-refuses, with the commands to take it while the VM is off (`stop`, `snapshot NAME`,
-`start`); `create` then leaves the VM without "clean" and says so.
-
-`start` boots a stopped VM and waits until SSH answers; `stop` shuts it down and waits
-until it is off. `save` writes the VM's state (memory and devices) to disk and stops it,
-which frees its RAM and CPUs and survives a host reboot; `start` restores it, with
-running processes, and sets the guest clock. The saved state takes up to the VM's RAM
-size in libvirt's directory on the host (`/var/lib/libvirt/qemu/save`); `reset`
-discards it. `start` also continues a paused VM (`virsh suspend`, or libvirt pausing
-it, for instance on a full disk). The words are libvirt's: its `suspend` pauses in RAM.
-`status` shows state, IP, size, workspace and snapshots (`-v` adds libvirt's details).
-`devvm --help` prints the commands; outside a git repository it fails with "Not in a
-git repository, no default VM: pass -n VM" (a known defect), and `devvm -n VM --help`
-works anywhere. Commands that take no arguments refuse them, and
-commands on a VM that does not exist say so.
-
-`reset` also sets the VM's clock, which otherwise resumes at the time of the snapshot.
-A snapshot taken while the VM was off holds no running state: `reset` to it boots the
-VM and waits until SSH answers, as `start` does.
-It reverts the VM's disk, including volumes, but not shared folders: they are the host's
-files.
-
-## Shared folders
-
-By default (`DEVVM_SHARE_WORKSPACE=1`), `create` shares the checkout of the current
-directory with the VM, read-write, at `DEVVM_WORKSPACE_ROOT/<folder name>`
-(`/workspaces/...`). `devvm ssh` starts there, and so does `devvm ssh CMD`, unless the
-arguments begin with an ssh option (`devvm ssh -L ...`). `devvm ssh CMD` is no login
-shell, so it has `~/.local/bin` on the `PATH` only after `setup-dev` (in an ordinary VM;
-for an agent machine see "Agent machines"). The VM user has the uid and gid of the
-host user, so files keep their owner on both sides; files that containers create as
-root or other users keep those owners on the host, as with Docker on the host. Commits
-made in the VM are commits in the host repository, and `push`/`fetch` are not needed.
-
-In a linked worktree (`git worktree add`), the `.git` file names a folder in the main
-repository's git directory by its absolute path on the host, for example
-`gitdir: /home/me/src/project/.git/worktrees/wt`. So that git in the VM finds it,
-`create` also shares the main repository's git directory with the VM, under the same
-absolute path: `/home/me/src/project/.git` in the VM too.
-
-The worktree's submodules name that directory by a relative path instead: for a
-worktree `wt` next to `project` with a submodule `lib`, `lib/.git` says
-`gitdir: ../../project/.git/worktrees/wt/modules/lib`, which in the VM starts from
-`/workspaces/wt/lib`. So `create` also puts a symlink where that relative path leads in
-the VM (`/workspaces/project/.git` for a worktree next to the main checkout), pointing
-to the shared directory; it creates nothing where something exists already. git in the VM is
-set up not to prune the other worktrees of the repository, whose folders it does not
-see (`gc.worktreePruneExpire=never`); avoid `git worktree prune` in the VM.
-
-Further mounts are given in `DEVVM_MOUNTS`, in the syntax of devcontainer's `mounts`,
-separated by whitespace or newlines:
+**5. Put Claude Code in.**
 
 ```
-DEVVM_MOUNTS='
-source=${localEnv:HOME}/datasets,target=/data,readonly
-source=build,target=build,type=volume
-'
+devvm setup-dev
 ```
 
-- `type=bind` (default): a host folder, shared with virtiofs; `readonly` is enforced
-  by the host. A relative source is relative to the checkout.
-- `type=volume`: a folder on the VM's disk, named by `source`, mounted at the target.
-  Over subfolders of the workspace, volumes keep build output, caches and container
-  data in the VM: faster, not mixed with the host's builds, and with full file system
-  semantics.
-- A volume over a subfolder of the workspace needs its mount point in the workspace:
-  with a shared checkout, `create` leaves an empty folder of that name in the checkout
-  on the host.
-- A relative target is relative to the workspace in the VM. `${localWorkspaceFolder}`,
-  `${localWorkspaceFolderBasename}`, `${containerWorkspaceFolder}` and
-  `${localEnv:VAR}` are substituted; use single quotes in `config.env`.
-
-Before it makes anything, right after the VM's size, `create` prints each shared folder
-with its path in the VM and whether the VM may write to it ("writable" or "read-only"),
-or that the VM shares no folder with the host.
-
-Mounts are set up when the VM is created; to change them, re-create it. `create` refuses
-a mount whose source folder does not exist and says where `DEVVM_MOUNTS` is set. A shared
-folder removed on the host later (a mount source, or the checkout itself) stays mounted
-in a running VM, but empty and not writable; `status` flags it, and `start`, `reset` and
-`test` refuse until the folder is back or the VM is re-created without it. libvirt
-could not start the VM's virtiofsd without the folder, and a failed `reset` could leave
-the VM off with an orphaned virtiofsd that blocks every later start. The share does
-not support POSIX ACLs (`setfacl`) or `chattr`: virtiofsd runs without `--posix-acl`,
-which its id mapping (`--translate-uid`) rules out. Put what needs them on a volume. The guest memory is shared with virtiofsd, which libvirt sets up
-(`memoryBacking` memfd); live snapshots and `reset` work as without shares, given a
-recent virtiofsd and QEMU: with older ones (Ubuntu 24.04's) QEMU refuses a live snapshot
-of a VM with a share ("vhost-user backend lacks VHOST_USER_PROTOCOL_F_LOG_SHMFD"), and
-devvm refuses it, with the commands to take it while the VM is off (see "Usage"). Debian 13, Ubuntu 26.04 and
-Rocky 9 take them live.
-
-With shared folders, the VM protects the host system, not the shared files: a
-`git clean -fdx` or `rm -rf` in the VM acts on the host checkout. Commit before letting
-an agent loose, or give it a worktree of its own.
-
-The shared checkout is writable, so the VM can also change files that the host runs
-later, as the user who runs them:
-
-- `.devvm/config.env` and `.devvm/commands.sh`, which `devvm` loads on the host at every
-  call;
-- git hooks and git settings that name a command (`core.hooksPath`, `core.fsmonitor`,
-  `core.sshCommand`), in the shared git directory, which run at the next git command on
-  the host;
-- whatever the project runs from its own tree on the host: a Makefile, a virtual
-  environment, an editable install, a test configuration.
-
-Code that runs in the VM, an agent that was misled or a bad dependency, can thus reach
-the host through the checkout. For such work use a VM without a shared checkout
-(`DEVVM_SHARE_WORKSPACE=0`, see "Without a shared checkout: push and fetch"), or read
-what changed in these files before you run anything on the host.
-
-**Shared folders are served as you.** devvm starts one `virtiofsd` per shared folder
-itself, as your user, before the VM starts, and stops it after the VM stops; libvirt
-connects the VM to its socket. So whatever root in the VM writes into a shared folder
-belongs to you on the host: a setuid bit makes a program run as you, device nodes are
-refused, and root's own files there cannot be changed. `create` says "serves them as
-you", and `status` has a line per folder:
+By default it installs more than Claude Code: it copies your git name and e-mail address,
+and installs Claude Code, the kaizen plugin, Matt Pocock's skills, OpenSpec with Node.js,
+and tools for terminal screenshots, and says the list before it starts. It ends with the
+next commands, among them `devvm snapshot dev`. For the git
+identity and Claude Code alone:
 
 ```
-Share:      /home/you/src/p (writable), served as you, running (pid 4711)
-Share:      /home/you/data (read-only), served as you, running (pid 4712)
+devvm setup-dev --parts git,claude
 ```
 
-There is nothing to run by hand: `create`, `start`, `reset` and `save` start or stop the
-processes. They are not services of systemd: they keep running when you log out (as
-long as logind does not kill your processes, the default). Their sockets are in the
-pool beside the VM's disk, in `<pool>/<VM>.sockets/`, a folder only you can open; QEMU's
-user (`libvirt-qemu`, on Rocky `qemu`) gets access to it and to the sockets with an
-ACL, which is why devvm needs `setfacl` (Debian's and Ubuntu's package `acl`). So the
-pool must be yours, on a local disk (not NFS or CIFS), and no other user may be able to
-write to it, neither through its mode, its ACL, nor a group you share with others;
-devvm says which and how to take it away. If a process ends while the VM
-runs, the VM loses that folder; `status` says so, and `stop` and `start` bring it back.
-A VM that libvirt starts without devvm (`virsh start`, autostart) does not come up:
-start it with `devvm start`.
-
-On hosts whose AppArmor mediates unix sockets (Ubuntu 26.04), QEMU may connect only to
-sockets its profile names, and libvirt names none for the virtiofsd that devvm starts.
-There `create`, `start` and `reset` stop once and print the two commands that add one
-line for devvm's sockets to the profile every QEMU includes, in a file of its own for
-your pool, for example:
+**6. Log in and start the agent.**
 
 ```
-sudo install -d -m 0755 /etc/apparmor.d/abstractions/libvirt-qemu.d
-echo '/var/lib/libvirt/images/devvm/*.sockets/*.sock rw,' | sudo tee /etc/apparmor.d/abstractions/libvirt-qemu.d/devvm-var-lib-libvirt-images-devvm
+devvm ssh
+claude
 ```
 
-What the line allows: every QEMU on the host, of any VM, may connect to every socket
-of devvm's shared folders that such a line names, in this pool and in every other pool
-with one, as long as the socket's own permissions let it (devvm gives them to QEMU's
-user, as which every QEMU runs). It allows nothing else. Neither a rule per VM nor a
-pool of its own would narrow it: every QEMU's profile includes the same abstraction, so
-each gets every line, and all QEMUs run as the same user. So AppArmor does not keep VMs
-apart here. What limits the reach is that virtiofsd serves one connection: once a VM's
-QEMU has connected, its virtiofsd refuses every other. A VM whose QEMU is taken over
-can still connect to the socket of another VM that devvm is starting (`create`,
-`start`, `reset`), from the start of that VM's virtiofsd until its own QEMU connects,
-and then reach that VM's shared folders; that VM's start then fails. Keep VMs that
-must not reach each other on different hosts. (Under `qemu:///session` devvm serves no
-folders itself: libvirt runs virtiofsd as you, and this rule does not apply.) devvm
-runs no sudo itself. Where an administrator wrote a rule of their own that devvm does not recognise,
-`DEVVM_APPARMOR_CHECK=0` skips the check; it is a setting like any other, usually in
-`site.env`, and switched off elsewhere (a project's `config.env`, the environment) it
-changes nothing but the check: QEMU is still refused without a rule. A pool whose path
-holds any character other than `A-Z`, `a-z`, `0-9`, `/`, `.`, `_`, `+` and `-` (spaces,
-quotes, `*`, `~`, `@`, `:`, and others) gets no printed rule.
+The shell starts in your repository, at `/workspaces/<folder>`. Claude Code asks you to
+log in on its first start in a new machine. A token file named once in `site.env` spares
+that for every later machine; anything running in the machine can then use the token
+([Development with Claude Code](docs/claude-code.md)).
 
-A VM made with an earlier devvm still has libvirt's virtiofsd, as root, and `start` and
-`reset` warn about its writable folders. Its next `devvm start` while it is off (or a
-`reset`) switches it, and its snapshots, with one line saying so; a VM saved to disk is
-switched at a later start, once it has been shut off.
-
-**Known limitation where virtiofsd is older than 1.13 (Ubuntu 22.04 and 24.04), and for
-devvm run as root itself (not through `sudo`):** libvirt runs virtiofsd as root there and cannot map the VM's ids to
-yours. So root in the VM (any process with `sudo`) can create a file owned by root in a
-writable shared folder, a setuid one or a device node too: whoever runs it on the host,
-or a git hook that runs it, gets root. `create`, `start` and `reset` warn when such a VM
-has a writable shared folder, the shared checkout included. To avoid it, make the VM
-without the shared checkout (`DEVVM_SHARE_WORKSPACE=0`) and share other folders
-`readonly` (root in the VM cannot write them, not even after remounting them), or use
-`--backend podman` as your user (rootless), which maps root of the machine to one of
-your subordinate ids. Under `qemu:///session`, libvirt runs virtiofsd as you, and devvm
-does not warn.
-
-## VM names: one per branch or worktree by default
-
-A VM lives until you destroy it: for an afternoon, or for months across many branches.
-What devvm makes easy is creating, resetting and removing them, so that a separate VM
-for an experiment or a parallel branch costs little. Only the default name follows the
-branch; how long a VM lives is up to you.
-
-The VM name defaults to `<DEVVM_VM_PREFIX><branch>` of the current checkout (characters
-other than letters and digits become `-`, so `feature/x` gives `myproject-feature-x`; on
-a detached HEAD pass `-n`). `DEVVM_VM_PREFIX` defaults to the repository name and a `-`.
-Everything is keyed on that name: the disk and snapshots, the SSH host key file, the
-`<name>/*` refs that `fetch` creates on the host. So to work on two things in parallel,
-give each its own worktree and run `devvm` from there; each VM shares its worktree:
+**7. Go back, or remove it.**
 
 ```
-git worktree add -b feature-a ../myproject-feature-a origin/master
-cd ../myproject-feature-a
-devvm create                                   # VM myproject-feature-a
+devvm reset        # return the machine to "clean"; lists unpushed work and asks, if it finds any
+devvm destroy      # remove the machine, its disk and snapshots; asks first
 ```
 
-The VMs have different addresses on the NAT network, so the published ports of their
-services do not collide. `devvm -n VM ...` addresses any other VM; `devvm use VM` sets
-the VM of a checkout (next section), and `DEVVM_VM_NAME=VM` in the environment that of
-a shell or script. `devvm destroy` removes a VM when you are done with it; the base
-image is shared and stays.
+`reset` returns the machine's own disk, not the shared folder: your repository's files
+are the workstation's and stay as they are. "clean" was taken before `setup-dev`, so a
+reset to it removes Claude Code too; `devvm snapshot dev` after `setup-dev`, and later
+`devvm reset dev`, keeps it.
 
-### Long-lived VMs
+Without the virtualisation packages, on a computer that has Podman or Docker, `devvm
+setup` offers a folder in your home folder instead and ends with the `devvm create`
+line for a container: see [Machines in containers](docs/containers.md).
 
-A VM with a shared checkout is tied to the checkout's folder, not to a branch: after a
-`git switch` in that folder, the VM sees the files of the new branch, and its
-installed tools, containers, volumes and Claude Code login stay. What changes is the
-default name: on the new branch, `devvm` looks for a VM named after it, says that there
-is none, and offers to create one or to keep the existing one with `devvm use`:
+## Everyday use
 
-```
-git switch -c feature-b             # in the checkout whose VM is myproject-feature-a
-devvm use myproject-feature-a       # this checkout keeps that VM, on any branch
-devvm status                        # VM: myproject-feature-a (set with devvm use)
-```
-
-For a VM meant to live long from the start, give it a name that is not a branch:
-`devvm use myproject-dev`, then `devvm create`. `devvm use` without a name shows the
-checkout's VM, `devvm use --clear` returns to the one named after the branch. The name
-is kept in the checkout's git directory (`.git/devvm-vm`, in a linked worktree
-`.git/worktrees/<name>/devvm-vm`): per worktree, never committed, and removed with the
-worktree. `-n` and `DEVVM_VM_NAME` in the environment take precedence over it. Not in
-`.devvm/config.env`: that file belongs to the project, and every checkout would share
-the VM.
-
-For a VM that lives long:
-
-- `devvm snapshot -u clean` (or another name) records a state worth returning to, for
-  instance after installing tools; `reset` returns to it.
-- `devvm save` frees its RAM and CPUs between sessions, with its running processes
-  kept for the next `start`; `stop` shuts it down.
-- What `create` sets up stays as it was then: packages, `provision.sh`, mounts and
-  size. Later changes to those in `.devvm/` reach the VM by hand or through a new VM;
-  the project's commands and `DEVVM_TEST_COMMAND` apply on every call.
-
-## Without a shared checkout: push and fetch
-
-A VM created with `DEVVM_SHARE_WORKSPACE=0` shares no folders with the host (unless
-`DEVVM_MOUNTS` lists some), for instance a test VM on a fixed commit. The host
-repository pushes to and fetches from the checkout `~/<DEVVM_VM_REPO>` in the VM over
-SSH (`DEVVM_VM_REPO` defaults to the repository name):
-
-```
-devvm push                        # the branch checked out here -> same branch in the VM
-devvm push origin/master          # after git fetch: upstream master -> branch master
-devvm push --force                # after an amend or rebase here: overwrite the VM's branch
-devvm fetch                       # VM branches -> <vm-name>/* on the host
-git push origin myproject-feature-a/my-feature:my-feature   # on the host, then open the MR
-```
-
-The first push creates the checkout on that branch and initialises the submodules from
-their URLs. Later pushes of other branches only create them; check them out in the VM
-as usual. Pushing to the branch that is checked out in the VM updates its working tree
-if that is clean, and is refused otherwise; a push that is not a fast-forward is refused
-as well, and devvm then names `devvm fetch`: fetch the VM's commits, merge or rebase,
-push again. `push --force` overwrites the VM's branch instead, as `git push --force`
-does; commits that were only there stay in the reflog of the VM's checkout
-(`git reflog BRANCH` in the VM). `fetch` before the first push says that the VM has no checkout yet.
-
-SSH to the VM is verified, not trust-on-first-use: `create` generates an ed25519 host
-key in `DEVVM_POOL_DIR` and hands it to cloud-init, and all connections check against it
-(`StrictHostKeyChecking=yes`). The key is kept when a VM is destroyed, so a VM
-re-created under the same name has the same identity; delete
-`DEVVM_POOL_DIR/<vm>.hostkey*` to rotate it.
-
-Why not SSH agent forwarding (`ssh -A`), in either mode? While a forwarded session is
-open, every process of the VM user can use the agent socket, including a Claude Code
-session in another terminal, and with it push anywhere your key may push. Pushing
-upstream from the host keeps the decision about what reaches upstream with you.
-
-devvm enforces this. Every connection it makes (`ssh`, `wait`, `push`, `fetch` and the
-rest) sets `ForwardAgent=no`, `ForwardX11=no` and `PermitLocalCommand=no` first, so a
-`ForwardAgent yes` in your `~/.ssh/config` does not reach a VM. Every connection also sets
-`ControlMaster=no` and `ControlPath=none`: connection sharing in your configuration is
-not used for the VMs, so a `devvm ssh ... tail -f` in another terminal cannot hold up
-`create`. A `ForwardAgent` with a
-socket path or a variable name there (`ForwardAgent $SSH_AUTH_SOCK`) would win over
-devvm's option, so devvm asks `ssh -G` before each connection and refuses it, naming the
-line; change it to `no` or limit it to other hosts. `devvm ssh -X`, `-Y` and
-`-A` are refused; to allow `-A` on this workstation, add the line
-`DEVVM_SSH_FORWARD_AGENT=1` to `~/.config/devvm/site.env` (a project's `config.env` or
-the environment do not count). `devvm ssh -A` then forwards, with a warning; a plain
-`devvm ssh` still does not, and an agent machine (below) never gets one. Port forwardings (`-L`, `-R`, and such lines in your
-`~/.ssh/config`) are left as they are: a `RemoteForward` there still gives a VM a way
-to a port of your workstation, and forwarding a Unix socket
-(`devvm ssh -R /tmp/a.sock:$SSH_AUTH_SOCK`) does what `-A` does and is not refused, so
-the refusal of `-A` is no more than that. devvm guards its own connections only: your own
-`ssh` to the VM's address takes whatever your configuration says, and that is accepted
-(the owner, 2026-12-03). `-K` (GSSAPI delegation) is not covered either. The line in `site.env` is read from the file of your
-account; a `HOME` set to a folder with another `site.env`, or an exported shell function
-in your own environment that changes what `ssh` does, is your own doing and is
-accepted. A plain assignment of the line in a project's `commands.sh` stops devvm, but
-`commands.sh` is code that devvm runs and can do anything else, such as define its own
-`ssh`.
-
-Try it: `devvm ssh -A true` is refused, and with `ForwardAgent yes` for all hosts in
-your `~/.ssh/config` and an agent running, `devvm ssh 'echo ${SSH_AUTH_SOCK:-none}'`
-prints `none`.
-
-## Copying files
-
-`devvm cp` copies one file or folder out of a VM or into it, as `docker cp` does, over
-the same verified SSH connection as every other command:
-
-```
-devvm cp :report.md ./report.md        # out of this checkout's VM, from ~/report.md there
-devvm cp ./paper.pdf :docs             # into the VM: ~/docs/paper.pdf, if docs is a folder
-devvm cp :results/. ./results          # the folder's contents, merged into ./results
-devvm cp myproject-main:/tmp/log .     # another VM, by name (the same as -n NAME)
-```
-
-The rules are docker's: a file to a path that does not exist is written under that
-name, onto a file replaces it, into a folder lands in it under its own name; a folder
-to a path that does not exist is created there, into a folder lands in it under its own
-name, and `FOLDER/.` copies its contents. A destination ending in `/` must be a folder,
-unless a folder is copied. Parent folders are not created. Folders go with everything in
-them, modes are kept (except setuid and setgid bits, and under the umask of the side
-that receives the copy; out of a VM, a folder that exists already keeps its own mode),
-and a link is copied as a link. A local path that contains a colon
-is written with `./` or as an absolute path.
-
-`cp` takes no options: there is no `-r` or `-a`, because folders are always copied with
-everything in them, as they are; a local path that starts with `-` is written `./-x`.
-Copying from one VM to another is not offered: copy out to the workstation, then in. On
-the VM's side no shell expands the path: `~` and wildcards are taken as they are, so
-type `:docs` for `~/docs`, and copy a folder, or `FOLDER/.`, instead of `*.md`.
-
-What differs from `docker cp`:
-
-| docker cp | devvm cp |
-|---|---|
-| `CONTAINER:PATH` | `VM:PATH`, or `:PATH` for the VM devvm acts on (this checkout's, or `-n`'s) |
-| a path in the container is relative to `/` | a relative path in the VM is relative to the VM user's home folder (not to the workspace, where `devvm ssh` starts) |
-| the container may be stopped | the VM must be running; one that is off, saved or paused is refused |
-| copies out of the container belong to you, into it to root | out of the VM to you, into it to the VM user |
-| `-a`, `-L`, `-q`, `-` (a tar stream) | not offered; for a stream: `devvm ssh 'tar -C DIR -cf - .' > x.tar` |
-| a link in the destination: follows it if it is the destination itself, refuses to put a folder in its place, replaces it by a file | into a VM, as docker: the VM's links are followed or replaced; out of a VM: stops at each of them, see below |
-
-A relative path in the VM starts at the VM user's home folder, not at the workspace:
-after `devvm ssh 'cd out && ls'`, the same folder is `:out`, and a file in the workspace
-is `:/workspaces/<folder name>/file`.
-
-Into a VM, a link already at the destination is the VM's own and is treated as docker
-treats it: a destination that is a link to a folder is followed (`devvm cp ./a.txt :d`
-writes into the folder `d` leads to), a file takes the place of a link of the same name
-(the link is replaced, not written through), and a folder that would take the place of a
-link stops `cp` with cp's message. A file in the destination that is read-only or a hard
-link is replaced as well, not written into.
-
-Links whose target lies outside are treated as docker treats them, in both directions: a
-relative link that leads out of the folder the copy goes into (`../../elsewhere`, also
-as the copied entry itself) stops `cp`, which names it and writes nothing; an absolute
-link (`/etc/passwd`), and a relative one that leads out of the copied folder but stays in
-the folder it goes into, is copied as a link, never followed, and `cp` names it in its
-output. Such a link can replace a file of yours of the same name.
-
-Out of a VM, what arrives is written by the VM, so `cp` is careful with it. It unpacks
-the copy into a new empty folder (`.devvm-cp.XXXXXX`, next to what it writes, removed
-afterwards) as you, never as root, and checks it before anything is written to the
-destination. It stops, names the entry and writes nothing if the VM sent something other
-than what was asked for, if something in it is not a file, a folder or a link (a FIFO,
-a device), if something in it cannot be read (its mode lacks `r`, or `x` for a folder),
-if a file meets a folder of the same name in the destination or the other way round, or
-if a place it would write to is a link that already lies in the destination: an earlier copy out of the VM can have left a link such as
-`./x/d -> ../elsewhere`, and the next `devvm cp :out/. ./x` would otherwise write
-through it. A link from the VM replaces a link of the same name and is not followed. A
-destination that is itself a link stops `cp` too, however it is typed (`x/d`, `x/d/`,
-`x/d/.`); type the folder it leads to if you mean that one. The parts of the destination
-before its last are yours and are followed, links included: with `x/d` a link,
-`devvm cp :out/. x/d/sub` writes where `x/d` leads, also when an earlier copy out of the
-VM left that link. So look at a folder an earlier copy filled before you type a path
-through it. Names from the VM are printed with printable ASCII only.
-
-Try it: `devvm ssh 'mkdir ~/out && ln -s ../elsewhere ~/out/d'`, then
-`devvm cp :out ./x` copies the link. Then
-`devvm ssh 'rm ~/out/d && mkdir ~/out/d && touch ~/out/d/f'`, and `devvm cp :out/. ./x`
-stops and names `./x/d`.
-
-What `cp` does not check: what the copied files are. A copy out of a VM is data the VM
-wrote; mind where you put it and what opens or runs it there (a script, a git hook in
-`.git/`, a `.devvm/` folder). Do not copy out of a VM into a folder that VM shares
-(`DEVVM_MOUNTS`, the shared checkout): the VM can change it between the check and the
-copy. `cp` sets no limit on size or time: only the free space of the disk bounds a copy,
-and a VM can send as much as that disk takes, twice for a while (the new folder and the
-destination). A file from a VM can also claim any size: a stream of 10 KB can leave a
-sparse file of 1 TB apparent size, which takes little space until something reads or
-copies it in full.
-
-## A VM from a remote
-
-`create --from` makes a VM from a Git remote, without a checkout on this workstation.
-The VM gets its name with `-n`, and clones its work repository itself:
-
-```
-devvm -n sandbox-1 create --from https://github.com/me/project
-devvm -n sandbox-2 create --from https://github.com/me/project --commit v1.2 \
-    --work https://github.com/someone/project-fork --branch topic
-```
-
-- `--from REMOTE` names where the VM's definition comes from: the `.devvm/` folder of
-  the remote's default branch, or of `--commit REV` (a commit id, branch or tag).
-- `--work REMOTE` and `--branch BRANCH` name what the VM clones, after its provisioning
-  and before the snapshot `clean`; without `--work`, the remote of `--from`, and without
-  `--branch`, its default branch. The checkout is in the VM user's home folder, named
-  after the last part of the work remote without `.git`: for the second example above
-  `/home/dev/project-fork` (`dev` is the default `DEVVM_VM_USER`). `status` names it.
-  `--branch` chooses the work branch only; the definition comes from `--commit`.
-  devvm gives them to no git command on this workstation. The clone runs without
-  credentials; a private work remote fails there, and `create` then says
-  that the VM is ready without a checkout and prints the clone command to run in the VM
-  once it has credentials.
-- A remote is `https://HOST/PATH`, `ssh://[USER@]HOST/PATH`, `USER@HOST:PATH` or an
-  absolute path, in letters, digits and `. _ ~ + / -`; devvm refuses other forms. A
-  path works for `--from` only: the VM cannot reach a folder of this workstation, so
-  with `--from PATH` give `--work` with an address the VM can reach, or `create` stops
-  before it makes anything.
-
-**The question.** A definition is shell code: `config.env` and `commands.sh` run on
-this workstation, `provision.sh` in the VM. So the first time, `create --from` shows the
-remote, its owner, the commit and the files of its `.devvm/` with their sizes, with the
-command that prints them, and asks:
-
-```
-Trust this definition and run it on this workstation? [y/N]
-```
-
-Anything but `y` makes nothing. The answer is remembered in
-`~/.config/devvm/trusted-definitions` for that remote and that content of `.devvm/`:
-a later commit with the same `.devvm/` asks nothing, a changed one shows the
-difference to the one you trusted and asks again, and the same content from another
-remote asks too. Without a terminal, `create --from` stops before it makes anything
-and names the two ways on: the same command in a terminal, or
-`--trust-unread-definition`, which trusts whatever the definition holds without
-showing it and remembers it as "unread". `-y` never answers the question. A commit
-without a `.devvm/` has nothing to trust: `create --from` asks nothing, needs no
-terminal, prints "The commit has no .devvm/: the VM gets devvm's defaults and this site's
-settings." and goes on.
-
-The question names the remote's owner as far as its address shows. When the owner is
-the agent account that `DEVVM_AGENT_ACCOUNT=<login>` in `site.env` names, it also says
-that agents write that repository's branches, and that the session's rules and what
-counts as "from upstream" then come from it. No remote is refused for its owner.
-
-**What the VM keeps.** The trusted `.devvm/` is stored for the VM in
-`DEVVM_POOL_DIR/<vm>.definition/`, with a file `source` that names the remote, commit,
-work remote and branch (a commit without `.devvm/` gives an empty definition: the
-defaults and the site's settings). Every later command that addresses the VM by `-n`,
-`DEVVM_VM_NAME` in the environment or `devvm use` reads its settings and commands from
-there, never from the current folder; a checkout whose settings or branch name such a
-VM is told to address it with `-n`. `status` shows the remote and the commit, and
-`destroy` removes the stored definition. A VM keeps the definition it was made with:
-for a changed `.devvm/`, make a new VM.
-
-Such a VM shares nothing: `push` and `fetch` refuse, since it clones and pushes by
-itself, and `test` runs only with `--no-reset` (after a reset, no push from here
-would bring its checkout up to date). A mount source relative to a checkout is an
-error.
-
-What the question does not protect against: a definition trusted without reading it
-(`--trust-unread-definition`, or a quick `y`), and whoever can write the answers file or
-the pool. The `.devvm/` of a checkout runs unasked, as before.
-
-## Machines in containers
-
-`devvm create --backend podman` or `--backend docker` (or `DEVVM_BACKEND` in `site.env`,
-the project's `config.env` or the environment) makes the machine a container instead of
-a VM. The backend is fixed when the machine is made: every later command finds it from
-the machine itself. Afterwards the machine is used as a VM is: `ssh`, `cp`, `push`,
-`fetch`, `wait`, `setup-dev`, `add-work`, `use`, `start`, `stop`, `destroy`, and
-`test --no-reset`. `devvm ls` lists the VMs and containers in one table, with the
-column `BACKEND`:
+`devvm ls` lists every machine devvm can see on the computer, virtual machines and
+containers in one table, and marks the one of the current checkout with `*`. A sketch of
+its form, not recorded output:
 
 ```
   VM                           BACKEND  STATE      IP                 USED  SNAPSHOTS
-* myproject-main               podman   running    127.0.0.1:40613       -  -
-  myproject-other              libvirt  shut off   -                 4.1G  clean
+* myproject-main               libvirt  running    192.0.2.10         3.1G  clean, dev
+  myproject-fix-login          libvirt  shut off   -                  2.4G  clean
 ```
 
-A name is unique across libvirt, Podman and Docker: `create` refuses a name that one of
-them holds, and devvm stops where two of them hold one (`ls` marks such a name).
-devvm acts only on containers it made (the label `devvm.machine=1`).
+A machine made in a checkout is named after the repository and the branch, and every
+command acts on the machine of the current checkout unless `-n NAME` names another:
+`devvm -n myproject-fix-login start`. So nobody has to pick their machine out of a list
+of ids.
 
-When libvirt, Podman or Docker is installed but does not answer (Docker's daemon stopped,
-or you are not in the group `docker`), devvm leaves it out for that command: its machines
-are not listed or found, and `ls` and "No VM" say why (for libvirt installed but not
-running, with the command that starts it; `ls` then fails after listing the others).
-`create` then refuses, as it cannot check that the name is free there, and says how to
-make the tool answer. While libvirt does not answer, a machine it does not show may be an
-agent machine: `devvm -n NAME` then reads no `.devvm/` of the current folder, and no
-project command runs. On a host
-where you do not use one of the tools, leave it out on purpose in `site.env`, e.g.
-`DEVVM_CONTAINER_TOOLS=podman` (the default is `podman docker`; also from the
-environment, not from a project's `config.env`): devvm then neither asks it nor lists its
-machines.
+| Command | What it does | Which machines |
+|---|---|---|
+| `devvm stop`, `devvm start` | shut the machine down; boot it and wait until it can be logged in to | all |
+| `devvm save` | write the running machine to disk and stop it, which frees its memory and processors; `start` brings it back with its running programs | virtual machines |
+| `devvm snapshot NAME` | save the machine's state under a name; `snapshot -l` lists them | virtual machines |
+| `devvm snapshot -u NAME` | bring a snapshot that was taken too early up to the machine's current state | virtual machines |
+| `devvm reset [NAME]` | return to a snapshot ("clean" unless named), after listing changed files and commits in the machine that are on no server; it asks if it found any, or could not look | virtual machines |
+| `devvm cp SRC :DEST`, `devvm cp :SRC DEST` | copy a file or folder into or out of the machine; `:` marks the path in the machine | all |
+| `devvm status` | show the machine's state, size, shared folders and snapshots | all |
+| `devvm destroy` | remove the machine | all |
 
-How it is built:
+A container refuses `save`, `snapshot` and `reset` in one line that names what to do
+instead.
 
-- **The image** is chosen with `--image` or `DEVVM_IMAGE`, as for a VM: a short name of
-  the table `images` (`debian:13`, `ubuntu:22.04`, `ubuntu:24.04`, `ubuntu:26.04`,
-  `rocky:9`, `rocky:10`) names the distribution's own container image (key `oci`, e.g.
-  `docker.io/rockylinux/rockylinux:9`), or an OCI image reference of a Debian, Ubuntu or
-  Rocky image (`--image docker.io/library/debian:13`) is used as it is; a cloud image's
-  URL is for VMs only. devvm builds the machine's image on it with
-  `container/Containerfile` (openssh-server, sudo, cloud-init, tini, iproute2, curl, xz;
-  cloud-init set to leave the network and the package sources to the image),
-  once per version of that file and base, as `localhost/devvm-<name>:<hash>` (e.g.
-  `localhost/devvm-rocky-9:<hash>`, or `localhost/devvm-oci:<hash>` for a reference), with
-  the backend's own tool. On Rocky 9, tini comes from EPEL, which the image then has
-  enabled; Rocky 10 has no tini, and catatonit from its AppStream takes its place. `prune`
-  removes devvm's images that no container uses, but for the image of the current
-  `DEVVM_IMAGE`, which it keeps as it keeps the current base image of VMs. The base is
-  taken by its tag, not a checksum, and the image stays as built: like a VM's base image,
-  it does not get the distribution's later updates by itself. To take them, remove
-  devvm's image and the base once no machine uses it; the next `create` pulls and builds
-  anew. With Podman: `podman rmi localhost/devvm-debian-13:<hash>
-  docker.io/library/debian:13`. With Docker, the build keeps no base image (only its
-  build cache) and looks the tag up in the registry at every build, so
-  `docker rmi localhost/devvm-debian-13:<hash>` is enough.
-- **No systemd.** `tini` (catatonit on Rocky 10) is the first process and runs `container/devvm-start`: on the
-  first start it runs cloud-init's stages, then `sshd` in the foreground; on later
-  starts only `sshd`. The machine needs no added capability or privilege, with Podman and
-  Docker alike. Services that need systemd do not run in it; neither does Docker:
-  `create` leaves `@docker` and Docker's package names out of `DEVVM_PACKAGES` and says
-  so.
-- **Provisioning** is cloud-init's, from the same user-data as for a VM: the user with
-  your uid and gid, the packages, the host key, the project's `provision.sh`. It is
-  copied into the container before its first start and removed from it once the host
-  key is installed. `devvm wait` waits for it as for a VM.
-- **ssh stays the way in.** With Podman, the container's sshd is published on
-  `127.0.0.1` with a port Podman picks (`devvm ip` prints `127.0.0.1:PORT`). With Docker,
-  nothing is published: Docker would open a published port to every network that routes
-  to its bridge (the LAN, if a host there routes to it, and libvirt's VMs), whatever
-  address the port is bound to. Instead each Docker machine gets a network of its own,
-  `devvm-<machine>`, without traffic between containers, and devvm connects to the
-  container's address there (`devvm ip` prints `ADDRESS:22`, an address of that network).
-  Who else reaches every port of a Docker machine there (tried with Docker 26.1.5, as
-  Debian 13 ships it, and 29.10.2 from Docker's repository, with libvirt 11.3):
-  - the host itself, and therefore rootless Podman's containers, whose connections leave
-    as the host's;
-  - with Docker 26, libvirt's VMs on a NAT network (libvirt accepts what they send before
-    the forwarding policy applies); Docker 29 blocks them;
-  - hosts of the LAN that route to this host, unless the host's FORWARD policy is DROP.
-    Docker sets that policy when it enables forwarding, unless its option
-    `ip-forward-no-drop` is set (Docker's page "Packet filtering and firewalls"), and
-    another tool on the host may change it; check it with `sudo iptables -S FORWARD`
-    (first line `-P FORWARD DROP`). `create --backend docker` warns when the policy is not
-    DROP, and says how to check when it cannot read it without root;
-  - not other Docker containers, on their networks or on its own.
-  In the other direction, a Docker machine reaches the ports of libvirt's VMs (tried with
-  Docker 26.1.5: Docker accepts what leaves its bridges before libvirt's rules apply).
-  Each Docker network takes a range of Docker's default address pools
-  (`docker network inspect devvm-<machine>` shows it): with many machines, check that
-  none overlaps a network you need (a VPN, a libvirt network), or set
-  `default-address-pools` in Docker's `daemon.json`.
-  Host key checks and the refusal of agent forwarding are those of a VM.
-- **Shared folders** are bind mounts and volumes (`type=volume` in `DEVVM_MOUNTS`) are
-  the tool's named volumes, `<machine>-<volume>`, removed by `destroy`. With rootless
-  Podman, your uid is the same number inside (`--userns=keep-id`); Docker has no user
-  namespace, so the user devvm makes inside has your uid. Either way the files you and
-  the machine's user write belong to you on both sides. A file written as root in the
-  machine (with sudo) belongs to a uid of your subordinate range under rootless Podman.
-  No virtiofsd is needed.
-- **Docker, and Podman run as root, share folders read-only.** Docker runs root of a
-  container as root of the host and cannot map the ids of one container, so root in
-  the machine could create files owned by root in a writable shared folder, setuid
-  ones too, which run as root on the host. Podman run as root (devvm run as root) is
-  rootful and does the same. `create` therefore refuses a writable shared folder there,
-  before anything is made: make the machine without the shared checkout
-  (`DEVVM_SHARE_WORKSPACE=0`; then `devvm push`, `fetch` and `cp`), mark entries of
-  `DEVVM_MOUNTS` `readonly`, or use rootless Podman (devvm as your user). A Docker that
-  maps the ids of all its containers (rootless Docker, or `userns-remap` in its
-  `daemon.json`) gets writable folders. Where `docker info` or `podman info` fails,
-  devvm cannot tell and refuses too, saying so. For a machine made with a writable
-  folder by an earlier devvm, `start` warns and `status` flags it (`Unsafe:`): copy
-  out what you need, then `destroy` and re-create it. Docker makes folders mounted
-  inside a read-only folder read-only only as a best effort, and only on Linux 5.12 or
-  later (Docker's docs, "Bind mounts"): do not rely on it for such folders.
-- **Size:** `DEVVM_VCPUS` and `DEVVM_RAM_MB` become `--cpus` and `--memory`; there is no
-  disk size, a container's files live in the tool's storage.
+**One machine per branch.** Each branch or git worktree (a second folder of the same
+repository, on another branch) gets a machine of its own (a virtual machine with its own
+disk and snapshots), so an agent can work on one branch while the tests of another run. A machine
+also lives as long as wanted: `devvm use NAME` keeps one machine for a checkout across
+branches, and `devvm use --clear` returns to the branch's. See
+[VM names: one per branch or worktree by default](docs/usage.md#vm-names-one-per-branch-or-worktree-by-default)
+and [Long-lived VMs](docs/usage.md#long-lived-vms).
 
-What is not offered for containers, and what devvm says instead: snapshots, `reset` and
-`save` are refused with the advice to make a VM (`--backend libvirt`); `test` without
-`--no-reset` is refused and names `test --no-reset`; `stop` frees the memory and CPUs
-and keeps the files.
+**Reaching a service in the machine.** `devvm ip` prints the machine's address; `devvm
+ssh -L 8080:localhost:8080` forwards a port of the machine to the workstation, as `ssh`
+does.
 
-**GPU:** `create --backend docker --gpu` or `--backend podman --gpu` gives the container
-all of the host's NVIDIA GPUs (Docker: `--gpus all`; Podman: the CDI device
-`nvidia.com/gpu=all`). The host needs the NVIDIA Container Toolkit, and once, as root,
-`nvidia-ctk runtime configure --runtime=docker` and a restart of Docker (which stops
-running containers), or for Podman `nvidia-ctk cdi generate
---output=/var/run/cdi/nvidia.yaml`; `create` checks this first and names the command
-that is missing. The machine gets no CUDA: the toolkit brings the host driver's
-libraries and `nvidia-smi`; a project takes CUDA from its own packages (pip wheels, for
-example). `status` shows `GPU: all`. `--gpu` is not offered for VMs yet.
+`devvm --help` lists every command.
 
-An agent machine gets the GPU the same way: `devvm -n NAME create --from REMOTE --backend
-podman --gpu` (or `docker`). The machine keeps it in its stored definition. An agent with
-the GPU reaches the NVIDIA driver's device files and the host driver's libraries, so a
-flaw in the driver is within its reach, and the GPU and its memory are shared with
-everything else on the host that uses them.
+## Which kind of machine
 
-**What a container widens:** it shares the host's kernel; with Docker, the daemon runs as
-root, and membership in the group `docker` is as good as root on the host. Whoever can
-route to Docker's bridges reaches a container's ports there: devvm publishes none and puts
-each Docker machine on a network of its own (above), but a port you publish yourself with
-Docker is open that way whatever address you bind it to.
+Four choices are made when a machine is created. Each has a default that fits the basic
+case; a machine keeps its kind for its life.
 
-What a rootless Podman machine reaches: its connections leave as the host's (Podman's
-network helper pasta), so it reaches what the host reaches, and the host itself at
-`169.254.1.2` (`host.containers.internal` in its `/etc/hosts`): every service of the host
-that listens on all interfaces or on the address of one of its networks (libvirt's
-bridge, for example), but not one that listens on `127.0.0.1` only. It also reaches
-the ports of Docker machines (above) and of libvirt's VMs, as the host does. Inside, the host's LAN
-address is the machine's own. (Tried with Podman 5.4.2 on Debian 13, 2026-12-12.) See
-[Agent machines](#agent-machines) for what this means for an agent's machine.
+**A virtual machine or a container.**
 
-## Agent machines
+| | Virtual machine (the default) | Container: `devvm create --backend podman` or `--backend docker` |
+|---|---|---|
+| Separation | a kernel (the operating system's core) of its own | shares the workstation's kernel |
+| Snapshots, `reset`, `save` | yes | no |
+| Docker inside the machine | yes | no |
+| The computer's NVIDIA GPUs | not offered | `--gpu` gives them to the container; it needs the NVIDIA Container Toolkit on the computer |
+| A writable shared checkout | yes | with rootless Podman (Podman run by an ordinary user, the usual way); refused with an ordinary Docker installation |
+| Needs on the workstation | the virtualisation packages and the group `libvirt` | Podman, without any group; or Docker and its group |
 
-An agent machine is a VM in which a coding agent works with `sudo`, and which holds
-nothing of yours: no folder of this workstation, no forwarded SSH agent, no git identity
-and no Claude token but the one you name for it. It is made from a remote, never from a
-checkout:
+The author's reasons for each: a virtual machine when the work needs another kernel,
+full root rights, or a test environment that behaves like a computer of its own; a
+container to go easy on memory, to use the GPU without taking it from the computer's
+other users, or where the person has no special group or root rights. On the last, the
+author is not sure how far the rootless way reaches; Podman itself has to be installed
+with administrator rights, with entries for the account in `/etc/subuid` and
+`/etc/subgid` ([Prerequisites](docs/install.md#prerequisites)). The author counts the
+list for containers as not yet complete. The repository's tests exercise `--gpu` with stand-ins, not with real
+hardware. Details: [Machines in containers](docs/containers.md).
 
-```
-devvm -n agent-1 create --agent --from https://github.com/me/project
-```
+**The system inside.** Debian 13 by default; `devvm create --image ubuntu:24.04` chooses
+another by a short name: `debian:13`, `ubuntu:22.04`, `ubuntu:24.04`, `ubuntu:26.04`,
+`rocky:9`, `rocky:10`. For a virtual machine each name is a dated build of the
+distribution's image, and devvm compares its checksum; a container starts from the
+distribution's container image, which its publisher keeps updating. Packages are
+installed from the distribution's current repositories at `create`, so two machines made
+on different days are not identical. `devvm images` lists the names. Details:
+[The guest's image](docs/configuration.md#the-guests-image).
 
-`create --agent` without `--from` stops before it makes anything; so does `create` with
-both `--agent` and `--no-agent`. `DEVVM_AGENT_DEFAULT=1` in `site.env` (`devvm setup`
-asks for it) makes `--agent` the default of `create --from`, and `create` without
-`--from` then stops and names `--no-agent`, which makes an ordinary VM. Only `site.env`
-counts for this line, not a project's `config.env` or the environment.
+**How the work gets in.**
 
-What an agent machine is, is decided once: `create` writes a mark into the VM's libvirt
-metadata on this workstation, where nothing in the VM reaches it, before the snapshot
-`clean`, so `reset` keeps it. Every later command reads the mark first, before any
-project file, and goes by it whatever `site.env`, the current folder or the environment
-say then; no option changes it. If the mark cannot be written, `create` removes the VM,
-its disk and its host key, and says that no VM was left behind; this also happens when
-`create` is interrupted before the mark is written. A VM made as an agent machine that
-still runs without the mark (`create` was killed, or could not remove it) is not used as
-an ordinary VM: `status` says so, `destroy` removes it, and every other command stops. If
-libvirt cannot say whether a VM is marked, the command stops instead of treating it as an
-ordinary VM; if libvirt does not answer at all when the command starts, its VMs are not
-seen for the whole command, which then stops with "No VM".
+| | What it does | How to choose it |
+|---|---|---|
+| Shared checkout (the default) | The checkout is in the machine at `/workspaces/<folder>`, writable. Edits on either side are the same files, commits made in the machine are commits in the workstation's repository, and git worktrees work inside as outside. | nothing to do |
+| Not shared | The machine gets a repository of its own with the first `devvm push`, which sends a branch in; `devvm fetch` brings the machine's branches back as `<machine>/*`, to be looked at before they are merged. Other folders named in the setting `DEVVM_MOUNTS` are still shared. | `DEVVM_SHARE_WORKSPACE=0 devvm create` |
+| From a remote | No checkout on the workstation is involved: the machine clones the repository from a Git server itself. Before the repository's `.devvm/` set-up folder runs on the workstation, devvm shows where it comes from and what it holds, and asks. | `devvm -n NAME create --from REMOTE` |
 
-An agent machine can be a container (`create --agent --backend podman --from ...`, or
-`docker`; see [Machines in containers](#machines-in-containers)). Its mark is the label
-`devvm.agent=1`, set when the container is made; a container's labels cannot be changed
-afterwards. It shares no folder, as a VM does not. What a container does not give you: it
-shares the host's kernel, so a flaw in the kernel reachable from inside is a way out to
-the host, which a VM's own kernel would stop. With Docker, the daemon that makes and runs
-the container is root on the host: whoever can talk to it (the group `docker`) can
-become root. Prefer a VM for an agent whose mistakes must not reach the host; take a
-container where KVM is not available or a VM is too heavy.
+Details: [Shared folders](docs/shared-folders.md),
+[Without a shared checkout: push and fetch](docs/shared-folders.md#without-a-shared-checkout-push-and-fetch),
+[A VM from a remote](docs/remote.md).
 
-For an agent machine:
+**An ordinary machine or an agent machine.** An ordinary machine is what the steps above
+make. An agent machine, `devvm -n NAME create --agent --from REMOTE`, is for an agent
+that works and pushes by itself: it gets no shared folder, no forwarded SSH agent, none
+of the person's git identity and no shared Claude token, and it clones its work from a
+Git server. The person's public SSH key still goes in, so that they can log in. In an
+agent machine `setup-dev` installs nothing of its own: it runs the set-up that the
+person's settings name, and passes a Claude token in only if one is named with
+`--claude-token-file`. Details:
+[Agent machines](docs/agent-machines.md).
 
-- `create` shares no folder, whatever `DEVVM_SHARE_WORKSPACE` says, and stops on a
-  `type=bind` entry of `DEVVM_MOUNTS`, naming it (volumes are fine); it prints that the
-  VM shares no folder with the host because it is an agent machine.
-- `create` copies no git identity into the VM.
-- `devvm ssh -A` is refused, also where `DEVVM_SSH_FORWARD_AGENT=1` allows it for other
-  VMs.
-- No command reads the current folder's `.devvm/`: only the definition stored for the
-  VM (see "A VM from a remote"). A checkout whose settings or branch name an agent machine
-  is told to address it with `-n`.
-- `destroy` also removes the VM's host key, so that a machine made again under the same
-  name gets a new one; `create` never takes a host key left by an earlier VM of that
-  name. The file `DEVVM_POOL_DIR/<vm>.create.lock` stays in the pool after `destroy`; it
-  is harmless: a running `create` of that name holds it, which is why `destroy` does not
-  remove it. Likewise `DEVVM_POOL_DIR/virt-install.lock`: creates run at once, but
-  their `virt-install` steps one after the other, since two at once fail in libvirt's
-  pool `boot-scratch`.
+## What devvm does not protect
 
-What holds against a project's files: a plain assignment in the stored definition or a
-checkout's `.devvm/` (`config.env`, `commands.sh`) cannot change the mark, its
-namespace (`META_URI`), or a line that counts from `site.env` alone
-(`DEVVM_SSH_FORWARD_AGENT`, `DEVVM_AGENT_*`, `DEVVM_ENROL_*`, the shared token's line);
-devvm stops with bash's "readonly variable" error instead, or, for the mark in
-`config.env`, does not use the value. `DEVVM_LIBVIRT_URI` in `config.env` does choose
-the libvirt: devvm reads the mark in that libvirt, refuses a VM that is marked there
-but not in the libvirt of `site.env` (or the reverse), and acts on that libvirt alone;
-`commands.sh` cannot change it. What does not hold: such a file is shell code that runs in devvm on this
-workstation and can do anything there, for example define its own `virsh`; the guard for
-the stored definition is the question of `create --from` about its content.
+- **The shared checkout.** With the default, a program in the machine can change or
+  delete the checkout's files, also ones the workstation runs later: git hooks, the
+  project's `.devvm/` folder, a Makefile. In a git worktree the main repository's git
+  directory is shared writable as well. What helps: a commit before the agent starts,
+  reading what changed in such files before they run on the workstation, or a machine
+  without a shared checkout.
+- **The network.** devvm does not limit it: a machine reaches what the workstation's
+  network lets it reach.
+- **Machines of other people.** A name carries no user. On a computer where colleagues
+  use the same libvirt or the same Docker, `devvm ls` lists their machines too, `-n NAME` acts on any of
+  them, and two people with the same repository and branch get the same name. Look at
+  `devvm ls` before using `-n`.
+- **A container shares the workstation's kernel**, and with an ordinary Docker
+  installation Docker's service runs as root. A virtual machine has a kernel of its own.
+- **Shared folders served as root on some systems.** devvm serves each shared folder as
+  the person, so that what a program running as root in the machine writes there belongs
+  to the person, and a file it marks to run with root's rights does not get them on the
+  workstation. This needs virtiofsd (the program that serves the folder) in version 1.13
+  or later and devvm run from the person's account, also with `sudo`, not from root's
+  own. Elsewhere, on Ubuntu 22.04 and 24.04 for example,
+  devvm warns at `create` and `start` and names the ways around it
+  ([Shared folders](docs/shared-folders.md)).
+- **SSH agent forwarding** stays off: `devvm ssh -A` is refused unless `site.env` allows
+  it, and into an agent machine in any case. While a connection with a forwarded agent is
+  open, every program in the machine could use the person's keys through it.
+- **A project's `.devvm/` folder** runs on the workstation and in the machine without a
+  question when devvm is used in a checkout, as a Makefile would: whoever runs devvm in
+  a checkout runs what that folder holds. devvm asks only for a machine made from a
+  remote.
+- **What `reset` does not list:** files outside git repositories, files that git
+  ignores, and repositories anywhere but directly in the machine's home folder. `reset`
+  names none of them: when it lists other work, one general line says that everything
+  else changed since the snapshot is lost as well, and when it finds nothing, it does
+  not ask.
 
-**setup-dev on an agent machine** runs your site's enrolment in it instead of devvm's own
-installs: devvm copies no git identity, installs nothing itself and prints no hint about
-Claude; the enrolment's own last lines say what comes next. A site names its enrolment
-in `~/.config/devvm/site.env` or on the command line of `setup-dev`, and only there (the
-environment and a project's `config.env` do not count, and `setup-dev` says that it
-ignored such a line):
+devvm is not an implementation of the devcontainer specification: it reads no
+`devcontainer.json` and takes over only some of its conventions. It runs on Linux only,
+and makes machines on the computer it runs on, not on other computers or in a cloud.
 
-```
-DEVVM_ENROL_REMOTE=https://github.com/me/site-enrolment   # a Git remote
-DEVVM_ENROL_COMMIT=<40 hexadecimal digits>                 # the full commit id, no branch or tag
-DEVVM_ENROL_SCRIPT=bin/enrol                               # an executable file in that commit
-DEVVM_ENROL_PARAMS=/home/me/.config/devvm/enrol-params     # optional: a file of name=value lines, no secret
-```
+## For a project and its tests
 
-or
+A project can carry the definition of its machines in a folder `.devvm/` of the
+repository: settings such as size, system and packages (`config.env`), a script that
+runs once in each new machine (`provision.sh`), and commands of its own (`commands.sh`).
+Colleagues' machines then start from the same definition: a project's `config.env` wins
+over a person's `site.env`, except for the limits below and the lines only `site.env`
+sets, and the environment of one command wins over both. `devvm init` writes a first `config.env`. See
+[Project configuration](docs/configuration.md#project-configuration).
 
-```
-devvm -n agent-1 setup-dev --enrol-remote https://github.com/me/site-enrolment \
-    --enrol-commit <40 hexadecimal digits> --enrol-script bin/enrol \
-    --enrol-params /home/me/.config/devvm/enrol-params
-```
+`devvm test` runs the project's tests from a known state: it resets the virtual machine
+to "clean", runs the command named in `DEVVM_TEST_COMMAND` in the checkout and exits with
+its status. In a container, and in a machine made from a remote, it runs only with
+`--no-reset`. See
+[Test runs](docs/usage.md#test-runs).
 
-Each option wins over its line; `--enrol-params ''` names no parameter file. `setup-dev`
-keeps the four values it used with the machine's stored definition, and a later
-`setup-dev` of that machine takes, per value, the option, else the kept value, else the
-line of `site.env`; so `devvm -n agent-1 setup-dev` after a reset runs the same
-enrolment again. `devvm -n agent-1 status` shows them on the line `Enrolment:`.
+`DEVVM_MAX_VCPUS`, `DEVVM_MAX_RAM_MB` and `DEVVM_MAX_DISK_GB` in a person's `site.env`
+keep a project's file from making a larger machine than that person allows. They hold
+for that person's commands, not for everyone on a shared computer. See
+[Configuration](docs/configuration.md#configuration).
 
-`setup-dev` fetches exactly that commit on this workstation (into the pool's
-`definitions.git`), runs nothing of it here, and unpacks its tree in the VM at
-`/var/lib/devvm/enrolment/<commit>/`, owned by root and not writable by the VM's user;
-the parameter file goes unread to `/var/lib/devvm/enrolment/params`. Then it runs, as
-the VM's user, in that folder:
+## Where the rest is
 
-```
-./bin/enrol --vm NAME --commit ID --checkout ~/REPOSITORY --upstream REMOTE [--params FILE] [--claude-token-stdin]
-```
+devvm's messages name sections "in the README", such as `README, "Machines in
+containers"`. Those sections are now the documents below, under the same titles.
 
-`--checkout` is where `create --from` clones the work repository in the VM (also when
-that clone failed), `--upstream` the remote given with `--from`. A machine with further
-repositories (`add-work`, below) gets one more `--checkout ~/NAME --upstream REMOTE` pair
-per repository, after the first, in the order they were added. The enrolment's output
-is shown as printable ASCII, and its exit status is `setup-dev`'s. `setup-dev` may run
-again, at the same or another commit; the tree is then replaced. It stops before it
-fetches or sends anything when one of the first three values is missing, when the commit
-is not a full id, or when the script is not an executable file of that commit.
-
-The passphrase of a key that is not loaded in ssh-agent is asked for once, at the start
-of `setup-dev`; the run's later connections reuse that connection (ssh's ControlMaster),
-which `setup-dev` closes when it ends. While it runs, other processes of your user could
-use that connection too. Without a terminal (in a script), load the key with `ssh-add`
-first.
-
-The Claude token is per machine and named on the command. Make it on this workstation,
-logged in to the Claude account the machine is to use, with `claude setup-token` (it
-needs a Claude subscription and is valid for a long time), and keep it in a file only
-you can read:
-
-```
-devvm -n agent-1 setup-dev --claude-token-file ~/tokens/agent-1     # mode 600
-```
-
-Without it, `setup-dev` completes the rest and says how to hand a token over; with
-Werkstatt's enrolment, `werkstatt-claude` in the machine then starts no session and names
-`devvm -n agent-1 setup-dev --claude-token-file FILE`.
-
-It goes to the enrolment on standard input, never as an argument (`--claude-token-stdin`
-tells it so); without the option the enrolment is run without it, and standard input is
-empty. A token file that others can read is refused (`chmod 600`). The file stays on this
-workstation, and `setup-dev` says so: removing it is yours. `DEVVM_CLAUDE_TOKEN_FILE`, the
-token shared by every VM, is not used in an agent machine; name a file with
-`--claude-token-file`, which may be that same file. `--claude-token-file` is for agent
-machines only.
-
-**Several repositories in one agent machine.** The repository named with `--from` defines
-the machine (its `.devvm/` is the one stored and asked about). Further work repositories
-are cloned into the running machine with `add-work`:
-
-```
-devvm -n agent-1 add-work https://github.com/me/lib [--branch BRANCH]
-devvm -n agent-1 setup-dev
-```
-
-`add-work` takes the same forms of remote as `--from` and clones in the VM, as the VM's
-user and without credentials, into `~/<name>`, the remote's last part without `.git`; a
-name the machine already holds (the first repository's, or one added before; letters
-compared without case) is refused before anything is cloned. Nothing of the added
-repository's `.devvm/` is read or run. Each added repository is kept as a line `added=`
-of the definition's file `source`; `status` lists it on a line `Added:`. A clone that
-failed is kept as not cloned, and `add-work` with the same remote tries it again. Run
-`setup-dev` afterwards, so that the enrolment knows the new checkout.
-
-## Development with Claude Code
-
-```
-git worktree add -b my-feature ../myproject-my-feature
-cd ../myproject-my-feature
-devvm create
-devvm setup-dev                   # git name/email from the host, installs Claude Code
-devvm snapshot dev                # optional: a baseline with Claude Code
-devvm ssh                         # starts in the workspace; then: claude
-```
-
-`setup-dev` installs `xvfb`, `xterm`, `xdotool` and `imagemagick` (on Rocky from EPEL
-and CRB, which it enables; Rocky 10 has no Xvfb and no xdotool, and `setup-dev` says
-so), which let an agent drive a terminal and judge it by screenshots (the `hallway-test`
-skill of the kaizen plugin), and Claude Code with the official installer
-(`https://claude.ai/install.sh`) into `~/.local/bin`, then the `kaizen` plugin (skills for
-requirements, walk-throughs, hallway tests and debriefs) from the `uellue/skills`
-marketplace, at user scope. It also installs the two companions kaizen recommends:
-[Matt Pocock's skills](https://github.com/mattpocock/skills) (`mattpocock-skills`, at
-user scope; its `code-review` skill shares the name of Claude Code's built-in
-`/code-review`, call it as `/mattpocock-skills:code-review`) and
-[OpenSpec](https://github.com/Fission-AI/OpenSpec) (`openspec`, from npm), with
-Node.js 22 LTS from nodejs.org (checksum verified) in `~/.local`, since the
-distributions' is too old. OpenSpec's telemetry is turned off with `OPENSPEC_TELEMETRY=0` in `~/.bashrc`.
-`setup-dev` also puts `~/.local/bin` and `~/bin` on the `PATH` in `~/.bashrc`, so that
-shells started after it find these tools, including `devvm ssh CMD` and shells from a
-login made before `setup-dev` created `~/.local/bin` (Debian adds it only at login, if it
-exists then). A shell that is already open keeps its `PATH`; open a new one. On an agent
-machine, `setup-dev` runs the site's enrolment instead, which decides the `PATH` there.
-`setup-dev` does not run `openspec init` in your project. Log in on the first start of
-`claude` in the VM; that login is stored in the VM only. Claude's commits appear in the
-worktree on the host right away; review them there and push upstream from the host.
-
-By default `setup-dev` installs all of this. To install only some of it, name the parts
-with `--parts`, or in `DEVVM_SETUP_DEV_PARTS` (in `site.env`, a project's
-`.devvm/config.env` or the environment; `--parts` is read after it). The parts:
-
-| Part | What it installs |
+| Section | Document |
 |---|---|
-| `git` | `user.name` and `user.email` from the host's git config |
-| `screenshots` | `xvfb`, `xterm`, `xdotool`, `imagemagick` |
-| `claude` | Claude Code, and the token of `DEVVM_CLAUDE_TOKEN_FILE` (below) |
-| `kaizen` | the `kaizen` plugin; needs `claude` |
-| `mattpocock` | Matt Pocock's skills; needs `claude` |
-| `openspec` | Node.js and OpenSpec |
+| Prerequisites | [docs/install.md](docs/install.md#prerequisites) |
+| Installation | [docs/install.md](docs/install.md#installation) |
+| Upgrading from the version in the data management system repository | [docs/install.md](docs/install.md#upgrading-from-the-version-in-the-data-management-system-repository) |
+| Configuration | [docs/configuration.md](docs/configuration.md#configuration) |
+| The guest's image | [docs/configuration.md](docs/configuration.md#the-guests-image) |
+| Project configuration | [docs/configuration.md](docs/configuration.md#project-configuration) |
+| Usage | [docs/usage.md](docs/usage.md#usage) |
+| VM names: one per branch or worktree by default | [docs/usage.md](docs/usage.md#vm-names-one-per-branch-or-worktree-by-default) |
+| Long-lived VMs | [docs/usage.md](docs/usage.md#long-lived-vms) |
+| Copying files | [docs/usage.md](docs/usage.md#copying-files) |
+| Test runs | [docs/usage.md](docs/usage.md#test-runs) |
+| Shared folders, with "Shared folders are served as you" | [docs/shared-folders.md](docs/shared-folders.md#shared-folders) |
+| Without a shared checkout: push and fetch | [docs/shared-folders.md](docs/shared-folders.md#without-a-shared-checkout-push-and-fetch) |
+| A VM from a remote | [docs/remote.md](docs/remote.md) |
+| Machines in containers | [docs/containers.md](docs/containers.md) |
+| Agent machines | [docs/agent-machines.md](docs/agent-machines.md) |
+| Development with Claude Code | [docs/claude-code.md](docs/claude-code.md) |
+| Developing devvm | [docs/developing.md](docs/developing.md) |
 
-A list is comma-separated and read from left to right: `-NAME` leaves a part out, `+NAME`
-adds one, and a name without a sign means only the parts named; `default` and `all` name
-the whole set.
+`devvm --help` prints every command with its options.
 
-```
-devvm setup-dev --parts git              # only the git identity
-devvm setup-dev --parts -screenshots     # everything but the screenshot tools
-devvm setup-dev --parts -claude          # without Claude Code, kaizen and Matt Pocock's skills
-echo 'DEVVM_SETUP_DEV_PARTS="$DEVVM_SETUP_DEV_PARTS,-openspec"' >> .devvm/config.env
-```
+## Help, development, licence
 
-Before it installs anything, `setup-dev` prints what it installs, what it leaves out and
-where the choice came from, e.g. `setup-dev installs: git, screenshots, openspec (not:
-claude, kaizen, mattpocock; from --parts -claude)`. Leaving out `claude` leaves out the
-two plugins too, and naming a plugin installs `claude` with it; `setup-dev` says either.
-A list that names a plugin and leaves out `claude` (`--parts kaizen,-claude`) stops before
-anything is installed. An unknown name stops too, and the message lists the parts. On an
-agent machine, `--parts` is refused and `DEVVM_SETUP_DEV_PARTS` is not used: there
-`setup-dev` runs the site's enrolment.
+Problems and questions go to the repository's
+[issues on GitHub](https://github.com/modama-rdm/devvm/issues).
 
-To skip the login in every new VM, let `setup-dev` pass a token. Create one on the host
-with `claude setup-token` (it needs a Claude subscription and is valid for a long time),
-save it in a file only you can read, and name that file in `~/.config/devvm/site.env`:
+devvm is one Bash script with unit tests and end-to-end tests that make real machines;
+how to run them is in [Developing devvm](docs/developing.md).
 
-```
-claude setup-token                        # prints the token
-(umask 077; cat > ~/.config/devvm/claude-token)   # paste it, then Ctrl-D
-echo "DEVVM_CLAUDE_TOKEN_FILE=$HOME/.config/devvm/claude-token" >> ~/.config/devvm/site.env
-```
-
-`setup-dev` sends the token over SSH's stdin, stores it in the VM as
-`~/.config/devvm/claude-oauth-token` and exports it as `CLAUDE_CODE_OAUTH_TOKEN` from
-`~/.bashrc`. Everything that runs as the VM user, including Claude itself and what it
-starts, can read the token and use your Claude account with it, also while the VM
-holds it in snapshots; it cannot use your host's SSH keys or upstream repositories. Use
-a token of its own for devvm, so that you can revoke it separately. Your own login on
-the host is not copied: host and VM would then share one session.
-
-The VM user may use Docker and `sudo` without a password, so Claude can build and run
-things freely inside the VM. Use `devvm reset dev` (or `devvm reset` for the clean
-snapshot, without Claude Code) to return the VM to a known state if something goes
-wrong; the shared worktree keeps its state, which git can restore.
-
-Before it reverts, `reset` looks into the running VM at every git repository directly in
-the VM user's home folder (and their linked worktrees). It lists changed or untracked
-files and commits that no remote-tracking ref contains (as the VM last saw its remotes;
-devvm does not fetch there), and asks. A repository without a remote, such as the
-checkout that `push` fills, is compared with the host repository: branches the host does
-not have are listed as "not fetched to the host" (`devvm fetch` brings them), and outside
-a host repository as "cannot be compared". If the VM is shut off, saved or paused, or
-git fails in a repository, `reset` says so and asks as well. Nothing found: no question.
-Names from the VM are shown as printable ASCII, every other character (an umlaut, say) as
-`?`, runs of spaces squeezed and each line cut at 200 characters. The VM has 30 seconds
-and 64 KiB to answer; if it does not, that is "cannot look" and `reset` asks. Without a terminal the question fails, so scripts say `devvm reset -y`. A detached
-HEAD with commits on no branch ("detached HEAD: N commits on no branch") and stashes
-("N stashes") are listed as well. Not looked at: files outside any repository, and the
-shared checkout, which is the host's. So if no repository has unpushed work, such files
-are lost without a question; when the list is not empty, the question says that
-everything else changed in the VM since the snapshot is lost as well.
-
-## Test runs
-
-`devvm test` runs the project's tests in its VM, from the clean snapshot. Configure the
-command once, in `.devvm/config.env`:
-
-```
-DEVVM_TEST_COMMAND="uv run pytest"
-```
-
-```
-devvm test                        # reset to "clean" (asks first if the VM holds unpushed
-                                  # work, see "reset"), run the tests in the checkout
-devvm test -y ...                 # without the question; -y after -- goes to the tests
-devvm test -k slow tests/unit     # arguments are passed on, quoted as given
-devvm test --no-reset ...         # without the reset, for quick iterations
-devvm test --snapshot dev ...     # from another snapshot
-devvm test --no-reset -- --x      # after --, devvm's own options go to the tests
-```
-
-For a VM without a shared checkout, `test` always pushes the branch first, also with
-`--no-reset`, so that the tests run the code as it is on the host; a rejected push stops
-the run.
-
-`DEVVM_TEST_COMMAND` is a shell command; it runs in the checkout in the VM, in a login
-shell, so the `PATH` is that of an interactive `devvm ssh` (e.g. with `~/.local/bin`
-from provisioning), unlike `devvm ssh CMD` before `setup-dev`. `devvm test` exits with the command's status, for use in scripts and CI.
-
-With a shared checkout, the tests see the working tree of the host, uncommitted changes
-included. In a VM created with `DEVVM_SHARE_WORKSPACE=0`, `devvm test` first pushes the
-branch checked out on the host (as `devvm push`) and runs the tests in
-`~/<DEVVM_VM_REPO>`.
-
-A project that defines its own `project_cmd_test` in `.devvm/commands.sh` keeps it:
-`devvm test` then calls that function with all arguments instead.
-
-## Project configuration
-
-A project configures devvm in a `.devvm/` folder at its root, committed with the
-project. `devvm init` creates a starting `config.env`. All files are optional:
-
-- **`config.env`**: settings that override `defaults.env`, typically
-  ```
-  DEVVM_VM_PREFIX=myproject-
-  DEVVM_PACKAGES="$DEVVM_PACKAGES build-essential python3-venv"
-  DEVVM_RAM_MB=8192
-  DEVVM_TEST_COMMAND="uv run pytest"
-  ```
-  `DEVVM_PACKAGES` names the guest's own packages; its default is
-  `git curl ca-certificates @docker`, where `@docker` stands for the family's Docker
-  (`docker.io` with Compose and buildx on Debian and Ubuntu, Docker CE from Docker's
-  repository on Rocky). A project that supports several families sets its packages
-  next to its `DEVVM_IMAGE`.
-- **`provision.sh`**: runs once in a new VM, as the VM user (with passwordless `sudo`),
-  after the packages are installed, from cloud-init. `devvm create` reports a failure,
-  with the end of the cloud-init log. Install toolchains here, e.g. `uv` or `rustup`.
-  It is copied into the VM when the VM is created; changes apply to new VMs.
-- **`commands.sh`**: project-specific commands, for what `devvm test` (see
-  [Test runs](#test-runs)) does not cover. It is sourced by `devvm`; each
-  function `project_cmd_<name>` becomes `devvm <name>` (a `-` in the command is a `_`
-  in the function name), and lines appended to `PROJECT_USAGE` show up in the usage
-  text. Built-in commands take precedence, except over `project_cmd_test`. The functions can use devvm's helpers and
-  variables:
-
-  | Name | |
-  |---|---|
-  | `vm_run SCRIPT [ARGS...]` | run a local script in the VM (passed as an argument, stdin stays free) |
-  | `vm_ssh [ARGS...]` | ssh to the VM |
-  | `vm_workspace` | the shared checkout's path in the VM; empty for a VM with `DEVVM_SHARE_WORKSPACE=0` |
-  | `vm_git ARGS...` | git in the host repository with SSH set up for the VM |
-  | `cmd_push [REF]`, `cmd_fetch` | as the commands |
-  | `current_branch` | the branch checked out on the host, fails on a detached HEAD |
-  | `as_user CMD...` | run as the invoking user, also under `sudo` |
-  | `REPO_ROOT`, `PROJECT_DIR` | the host repository and its `.devvm/` |
-  | `DEVVM_VM_NAME`, `DEVVM_VM_USER`, `DEVVM_VM_REPO` | the VM, its user and the checkout in its home |
-
-  Keep scripts that run inside the VM next to it, e.g. in `.devvm/guest/`, and run
-  them with `vm_run "$PROJECT_DIR/guest/script.sh" ARGS...`.
-
-`config.env`, `commands.sh` and `provision.sh` are code that runs on the host or in the
-VM, like a Makefile: use `devvm` only in repositories you trust.
-
-## Upgrading from the version in the data management system repository
-
-devvm started in the data management system ("modama") repository. Since then:
-
-- All settings are named `DEVVM_<old name>`, e.g. `DEVVM_RAM_MB`, in the files as in
-  the environment, and so are the variables available to project commands
-  (`DEVVM_VM_NAME`, `DEVVM_VM_REPO`, ...). Rename them in `.devvm/config.env` and
-  `.devvm/commands.sh`.
-- The site settings are in `~/.config/devvm/site.env` (formerly
-  `~/.config/modama-devvm/site.env`); run `devvm setup` to create it, with the same
-  pool directory and key as before. Existing VMs, their pool and host keys keep working.
-
-New VMs share the checkout by default. VMs created before that share nothing and keep
-working with `push` and `fetch`; set `DEVVM_SHARE_WORKSPACE=0` to create more of that
-kind.
-
-The command is `devvm` from this repository (installed with `install.sh`) instead of
-`devvm/devvm.sh` in the project.
-
-## Developing devvm
-
-devvm's own tests are in `tests/`, plain bash; `python3` (standard library only) runs the
-private-data check, and `shellcheck` for linting and `python3-yaml` for some unit tests
-are optional (tests that need them are skipped):
-
-```
-tests/run.sh                  # private data, lint and unit tests; no VM; about 20 s
-tests/run.sh e2e              # real VMs: create, ssh, test, reset, destroy; minutes
-tests/run.sh all              # everything: after a larger change, before a hand-over
-tests/run.sh tests/unit/mounts.sh
-```
-
-The unit tests run in parallel: all files at once, four tests of each at a time
-(`TESTS_JOBS=1 tests/run.sh unit` runs them one after another). The private-data check
-(`tools/check_private_data.py`, a copy of Werkstatt's) refuses tokens, private keys,
-private IPv4 addresses and the lines of your own denylist `.git/info/denylist` (one Python
-regular expression per line, never committed) in the tracked files; it names the place
-and the kind, never the value. `git config core.hooksPath .githooks` switches on the
-pre-push hook: before every push it runs the same check on the commits the push would
-publish, then `tests/run.sh`. A person who decided that a finding may go public pushes
-with `git push --no-verify`.
-
-The unit tests source `devvm`, which then defines its functions and settings without
-running a command, in a throw-away HOME and repository, and replace libvirt and SSH by
-stubs. The end-to-end tests need KVM and libvirt; they create a small VM of a throw-away
-project, with a fresh key, in your `DEVVM_POOL_DIR` (or `DEVVM_E2E_POOL_DIR`), and
-remove it afterwards. The key needs a passphrase, as a person's does: one step runs
-`ssh`, `wait` and `setup-dev` without ssh-agent at a pseudo terminal
-(`tests/pty_drive.py`), which types it when ssh asks. When you try devvm by hand, use
-such a key too, not loaded in ssh-agent. `tests/e2e/containers.sh` makes a Podman and a Docker machine and
-an agent machine with Podman, and needs rootless Podman and Docker (the group `docker`);
-the first run builds the image, which needs the network. The unit tests treat Podman and
-Docker as not installed unless a test stubs them, so they never reach the host's.
-
-CI (`.github/workflows/tests.yml`) runs lint and unit tests, and the e2e test on a
-runner with KVM, on pull requests, not on pushes, to spare GitHub's runners. To try the
-workflow before pushing, use [act](https://github.com/nektos/act) (needs Docker;
-install a release binary and check its checksum):
-
-```
-act -j lint-unit -P ubuntu-24.04=catthehacker/ubuntu:act-24.04
-```
-
-Two limits. `act` runs as root, and devvm skips its libvirt-group check for root, but the
-GitHub runner is an ordinary user outside that group: to see what it sees, run the unit
-tests as such a user, e.g. `sudo -u nobody -H bash -c 'unset SUDO_USER SUDO_UID SUDO_GID;
-cd REPO && tests/run.sh unit'`. And the `e2e` job needs KVM and libvirt, so run it with
-`tests/run.sh e2e` in a devvm host (below), not in `act`.
-
-devvm is developed in its own VM: `.devvm/` makes the VM a devvm host with nested KVM.
-`devvm create` in this repository, then `devvm test [all|e2e|...]` runs the tests there.
+The licence is MIT: see [LICENSE](LICENSE).
