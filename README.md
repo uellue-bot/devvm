@@ -37,14 +37,14 @@ The first steps follow. The comparison with doing it by hand:
 These steps lead from nothing to a shell in a virtual machine with your checkout and
 Claude Code. They need a Linux workstation with an x86_64 processor, `sudo` to install
 packages, and an SSH key, the pair of files with which `ssh` logs in to another machine.
-This lists the public file of each key that step 3 would find:
+This lists the public files of your keys; step 3 offers one of them and takes another by its path:
 
 ```
 ls ~/.ssh/id_*.pub
 ```
 
 If it names no file, `ssh-keygen -t ed25519` makes a key; where one of that kind
-exists, it asks before replacing it. VMs also need KVM, the part of Linux that runs
+exists, it asks before replacing it. VMs also need KVM, the part of Linux that lets it run
 virtual machines; where it is usable, this file exists:
 
 ```
@@ -360,8 +360,8 @@ Where an answer is narrower or wider than its row:
 
 ## What it does not protect
 
-This section is for readers who want to know how far the barrier holds; the first steps
-do not need it.
+This section is for readers who want to know how far the barrier holds; beyond the
+git-hook risk that step 6 names, the first steps do not need it.
 
 - **What is shared writable is writable.** With the shared checkout, `rm -rf` or
   `git clean` in the machine acts on the host's files. The machine can also change files
