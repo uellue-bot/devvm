@@ -4,8 +4,8 @@ devvm is one command that makes and manages a separate machine for working on a 
 repository: by default a virtual machine (a whole simulated computer, the stronger
 separation), or a container (a walled-off part of the workstation's system) made by
 Podman or Docker. A coding agent such as Claude Code, or a project's tests and services,
-can work freely in there, by default without your ssh keys, logins and other projects
-in its reach.
+can work freely in there, by default without the workstation's ssh keys, logins and other
+projects in its reach.
 
 It is for people who let a coding agent work on their own Linux workstation and have
 become uneasy about it. There the agent runs as its user, with their keys, logins, other
@@ -18,8 +18,9 @@ questions such a machine poses:
 - **How do I get in, and my project?** `devvm ssh` logs in. By default the project's
   folder appears in the machine; changes there are changes in the checkout (your
   working copy of the repository).
-- **What of mine can it reach?** By default the project's folder and nothing else of the
-  home folder. What is shared it can change: see
+- **What of mine can it reach?** By default the project's folder (for a linked worktree,
+  also the main repository's git folder) and nothing else of the home folder. What is
+  shared writable it can change: see
   [the limits](#what-it-does-not-do-or-protect).
 - **Which machine is mine?** Each is named after project and branch, commands act on the
   current checkout's, and removing one asks first.
@@ -82,13 +83,13 @@ machine that simply works, with the repository and its dependencies, Claude, and
 for the machine's life cycle.
 
 There are two reasons for it. One is the barrier: instructions alone are a weak
-safeguard, and an agent that is to work unwatched needs barriers around it that hold
-whatever it does. The other is the ease: one command for virtual machines and for Podman
+safeguard, and an agent that is to work unwatched needs barriers that keep out
+of its reach whatever could do more harm than one is willing to absorb. The other is the ease: one command for virtual machines and for Podman
 and Docker containers, a GPU passed into a container with one option, and a set-up in which
 development can start at once.
 
-Most people will keep running agents directly on their workstation unless isolating them
-is very easy and asks for no systems engineering. devvm is meant as that easy path.
+devvm's author expects that most people will keep running agents directly on their
+workstation unless isolating them is very easy and asks for no systems engineering. devvm is meant as that easy path.
 
 ### The barrier
 
@@ -110,7 +111,7 @@ is very easy and asks for no systems engineering. devvm is meant as that easy pa
   exception.** devvm serves the shared folders as you, so what a program in the machine
   writes into them, even as its administrator, belongs to you. Where the workstation's
   software is too old for that (Ubuntu 22.04 and 24.04), or devvm itself is run as the
-  administrator, such a program can leave a
+  administrator (not through `sudo`), such a program can leave a
   file in a writable shared folder that acts as the workstation's administrator when
   run there. `create`, `start` and `reset` warn where this applies and name what avoids
   it. Details: [Shared folders](docs/shared-folders.md), the
@@ -213,7 +214,7 @@ your home folder; log in again afterwards. More:
 ### First steps
 
 **1. `devvm setup`**, once per workstation. It checks what is installed, asks three
-questions and writes your settings. Where something is missing it stops, says
+or four questions and writes your settings. Where packages are missing it stops, says
 `Nothing was written.` and names the command to run. That is no error: run the
 command, then `devvm setup` again.
 
@@ -248,7 +249,7 @@ missing.
 for each value and for the whole, downloads the system, makes the machine, waits until
 it is set up and prints the next steps.
 
-**3. `devvm setup-dev`.** A new machine has no Claude Code and nothing of yours. This
+**3. `devvm setup-dev`.** A new machine has no Claude Code and none of your settings. This
 step copies your git name and email into it and installs Claude Code. By default it
 installs more: the kaizen plugin, Matt Pocock's skills, OpenSpec with Node.js, and tools
 for terminal screenshots. The default is fine for a first machine;
