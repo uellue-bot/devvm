@@ -91,7 +91,7 @@ group `libvirt`, so that devvm needs no `sudo` afterwards:
 sudo usermod -aG libvirt $USER
 ```
 
-Log in again for the group to count. devvm logs in to its machines with an SSH key; if
+Log in again for the group to count; `id -nG` then lists `libvirt`. devvm logs in to its machines with an SSH key; if
 `~/.ssh` holds no file `id_*.pub`, make one with `ssh-keygen -t ed25519`. If the
 packages are missing, `devvm setup` stops and prints the install line and the group
 line, unless Podman or Docker is installed (see the end of this section). If only the
@@ -105,7 +105,8 @@ git clone https://github.com/modama-rdm/devvm ~/.local/share/devvm
 ~/.local/share/devvm/install.sh
 ```
 
-If `~/.local/bin` is not on your `PATH`, `install.sh` prints the line to add.
+If `~/.local/bin` is not on your `PATH`, `install.sh` prints the line to add. When
+`devvm --version` prints a commit and its date, the command is installed.
 
 **3. Run `devvm setup`, once.** It asks three questions and writes the answers to
 `~/.config/devvm/site.env`:
@@ -124,6 +125,9 @@ If `~/.local/bin` is not on your `PATH`, `install.sh` prints the line to add.
   then refuses in your repository and names `devvm create --no-agent`. To change the
   answer later, run `devvm setup` again.
 
+A setup that is complete ends with the line "in a git checkout of your project, run:
+devvm create".
+
 **4. Make the machine.** In your repository's folder:
 
 ```
@@ -134,8 +138,10 @@ It shows the size of the machine (8 processor cores, 16384 MB of memory and an 8
 unless your settings say otherwise) and asks for each value: Enter keeps it, a number
 changes it. The offered sizes do not look at what the computer has; on a small one, type
 smaller numbers. Then it asks once whether to make the machine; Enter says yes. It says
-which folders it shares and whether they are writable,
-downloads Debian 13, starts the machine and waits until the system inside has installed
+which folders it shares and whether they are writable: by default your repository's
+folder, writable for every program in the machine, the agent included
+([What devvm does not protect](#what-devvm-does-not-protect) says what follows from
+that). It downloads Debian 13, starts the machine and waits until the system inside has installed
 its packages, which devvm's own message calls "usually a few minutes". It ends with
 `<name> is ready, with snapshot "clean" to return to` and the next commands. (A snapshot
 is the machine's saved state. On a workstation with Ubuntu 24.04, `create` cannot take
@@ -155,7 +161,8 @@ devvm setup-dev
 
 By default it installs more than Claude Code: it copies your git name and e-mail address,
 and installs Claude Code, the kaizen plugin, Matt Pocock's skills, OpenSpec with Node.js,
-and tools for terminal screenshots, and says the list before it starts. For the git
+and tools for terminal screenshots, and says the list before it starts. It ends with the
+next commands, among them `devvm snapshot dev`. For the git
 identity and Claude Code alone:
 
 ```
